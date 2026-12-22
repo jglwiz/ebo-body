@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0c111a">
+<title>EBO-SE</title>
+<style>
+ :root{color-scheme:dark;--bg:#0c111a;--card:#161e2b;--line:#2b374b;--fg:#eef3fd;--mut:#a1b2cb;--cyan:#81eeff;--green:#62dca7;--edge:clamp(12px,1.25vw,24px)}
+ *{box-sizing:border-box}
+ [hidden]{display:none!important}
+ body{margin:0;background:var(--bg);color:var(--fg);font:500 16px "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none}
+ h1,h2,p{margin:0}
+ button,label,.inline{display:inline-flex;align-items:center;justify-content:center;gap:.55em;white-space:nowrap}
+ button{background:#202a3a;border:1px solid #313e54;color:inherit;border-radius:11px;padding:0 .7em;font:inherit;cursor:pointer;touch-action:manipulation}
+ button:enabled:hover{filter:brightness(1.2)}
+ button:enabled:active{filter:brightness(.9)}
+ button:disabled{opacity:.52;cursor:default}
+ button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+ button.on{background:linear-gradient(135deg,#397fff,#2259d0);border-color:#689fff;color:white}
+ svg{flex:none;display:block;width:1.35em;height:1.35em;pointer-events:none}
+ .icon{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.85}
+ .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ .sep{border-left:1px solid var(--line);height:1.35em;margin:0 .65em}
+ label{cursor:pointer;gap:.8em}
+ input[type=checkbox]{appearance:none;margin:0;padding:3px;width:2.6em;height:1.46em;border-radius:20px;background:#485267;cursor:pointer;font-size:inherit}
+ input:checked{background:linear-gradient(#438aff,#2866ec)}
+ input[type=checkbox]:before{content:"";display:block;aspect-ratio:1;height:100%;border-radius:50%;background:white;transition:transform .12s}
+ input:checked:before{transform:translateX(1.14em)}
+ .app{padding:0 var(--edge) var(--edge);height:100dvh;min-height:564px;display:grid;grid-template-rows:clamp(50px,8.1vh,72px) 1fr}
+ header{font-size:15px;position:relative}
+ header h1{font:700 24px "Segoe UI",sans-serif;letter-spacing:.3px;margin-right:.5em}
+ header h1 svg{width:40px;height:36px}
+ .brand{position:absolute;left:50%;transform:translateX(-50%);font-size:16px;color:#95e6ef;font-weight:600}
+ .brand strong{font-size:21px;color:var(--fg)}
+ .brand svg{width:32px;height:28px}
+ #dot:before,#state:before{display:inline-block;content:"";width:9px;height:9px;background:currentColor;border-radius:50%;margin-right:9px}
+ #dot,.s-live:before{color:var(--green)}
+ #batt{color:#ccd7e8;font-size:16px}
+ #batt svg{width:30px}
+ #connbtn{height:40px;min-width:116px;background:#1a2331}
+ #connbtn.on{color:var(--cyan)}
+ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,22.38vw,420px);gap:calc(.9 * var(--edge));min-height:0}
+ .viewer,aside,dialog{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:linear-gradient(169deg,#18202e,#141c29)}
+ .viewer{display:grid;grid-template-rows:minmax(0,1fr) clamp(50px,7.35vh,68px);container-type:inline-size}
+ #stage{background:#030609;position:relative;display:grid;place-items:center;overflow:hidden;container-type:size}
+ video,.overlay,.guides{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+ .overlay{display:none;background:#0b101a;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:22px}
+ .overlay small{color:var(--mut);font-size:15px}
+ .paused .povr,.sleeping .sleep{display:flex}
+ .sleep img{max-width:80%;max-height:75%}
+ .guides{inset:auto;width:min(100cqw,calc(100cqh * var(--ratio,1.77)));height:min(100cqh,calc(100cqw / var(--ratio,1.77)));pointer-events:none;filter:drop-shadow(0 1px 2px #06152588)}
+ #stage:not(.playing) .guides,#stage:not(.playing) .command,.paused .stream,.sleeping .stream{display:none}
+ .glass{position:absolute;top:clamp(10px,1.7cqw,22px);background:linear-gradient(135deg,#091423ef,#0b1a2bd9);box-shadow:0 2px 10px #04132014;border:1px solid #b3deff20;border-radius:12px;pointer-events:none}
+ .stream{left:clamp(10px,1.7cqw,22px);display:flex;align-items:center;padding:0 14px;min-height:36px;font-size:clamp(12px,1.28cqw,16px);max-width:94%;flex-wrap:wrap}
+ .chip{font-weight:600}
+ .s-slp,.jitter{color:#ffce73}
+ .s-off{color:#ff9696}
+ #playback:not(:empty),#rechealth:not(:empty){margin-left:12px;padding-left:14px;border-left:1px solid #ffffff38;font-size:.95em}
+ #rechealth{color:#89f0c8;font-weight:600}
+ #rechealth.warn{color:#ffce73}
+ #rechealth.bad{color:#ff9696}
+ .command{right:clamp(10px,1.7cqw,22px);width:clamp(185px,21cqw,272px);font-size:clamp(13px,1.36cqw,17px);padding:.75em 1em .85em;display:grid;gap:.5em}
+ .command .row{color:#bbcadf;font-size:.88em}
+ #heading{color:var(--cyan)}
+ .axis{display:grid;align-items:center;grid-template-columns:2.9em 1fr 3.6em;color:var(--cyan);font-weight:600}
+ .axis:last-child{color:#8eb8ff}
+ .axis span{color:white}
+ .axis i{height:6px;background:linear-gradient(90deg,currentColor var(--value,0%),#465568 0);mask:repeating-linear-gradient(to right,#000 0 3.7%,transparent 3.7% 5%)}
+ .axis output{text-align:right;font-size:1.18em}
+ .tools{background:#161e2b;display:flex;align-items:center;padding:0 1.1cqw;font-size:clamp(13px,1.35cqw,17px);gap:.5em}
+ .tools>button,.tools label{padding:0 .6em;background:none;border:0;height:85%;min-inline-size:24px;min-block-size:24px}
+ .tools label{color:#95edff;gap:.65em}
+ .tools input{font-size:.77em}
+ #retry svg{color:#9dc4ff}
+ #recbtn:before{content:"";width:.66em;height:.66em;background:#ff5c64;border-radius:50%;box-shadow:0 0 0 3px #161e2b,0 0 0 4.5px #ff7078;margin:0 5px}
+ #recbtn.on{color:#ff929c}
+ #recbtn.on:before{border-radius:2px}
+ #markbtn{color:#95edff}
+ #discardbtn{color:#ffb3bc;border:1px solid transparent}
+ #discardbtn[aria-pressed="true"]{background:#47212c;border-color:#a44357;color:#ff97a2}
+ @media (pointer:coarse){.tools>button{min-inline-size:40px;min-block-size:40px}}
+ @media (forced-colors:active){#discardbtn[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:ButtonText}.tools .sep{border-left-color:ButtonText}}
+ .quality{margin-left:auto;color:var(--mut)}
+ .segments{background:#0d1420;display:flex;padding:3px;border:1px solid var(--line);border-radius:11px;height:2.6em;gap:2px}
+ .segments button{border:0;background:transparent;border-radius:8px;flex:1;color:#aebed4}
+ #qgrp{font-size:.92em;width:min(20cqw,240px)}
+ #qgrp button.on{color:white;background:linear-gradient(#438aff,#2866ec)}
+ .viewer:is(:fullscreen,.expanded){border:0;border-radius:0}
+ .viewer.expanded{position:fixed;inset:0;z-index:3}
+ body:has(.expanded){overflow:hidden}
+ #full[aria-pressed=true] svg{transform:scale(.8)}
+ @container (max-width: 920px){
+  .tools .sep,.quality{display:none}
+  .tools{padding:0 8px;gap:2px}
+  #qgrp{margin-left:auto;width:auto}
+ }
+ @container (max-width: 660px){
+  .tools>button,.tools label{padding:0 .44em}
+  .tools label span,#retry span{display:none}
+  #qgrp button{padding:0 .48em}
+ }
+ @container (max-width: 500px){
+  .tools{flex-wrap:wrap;justify-content:space-around;padding:5px}
+  .tools>button,.tools label{height:36px}
+  .tools label span,#retry span{display:inline}
+  #qgrp{order:1;flex:1 0 85%}
+  #full{order:2}
+  .stream{font-size:12px;padding:0 9px;min-height:28px}
+  .command{top:auto;bottom:8px;width:125px;font-size:11px;padding:.45em .65em;gap:.18em}
+  .command .row{display:none}
+  .axis{grid-template-columns:2.35em 1fr 3.2em}
+ }
+ aside{container-type:size}
+ .controls{height:100%;display:grid;padding:0 6.1cqw;grid-template-rows:7% 24% 1fr 14.8% 1.8% 16.5% 1.8% 7.5% 2% 14.4% 9.4%;font-size:clamp(14px,min(4.5cqw,2.35cqh),19px)}
+ h2{font-weight:650;font-size:1.23em}
+ .intro{padding-top:1.7cqh}
+ .intro span,.more small,#stat{font-size:.9em;color:var(--mut)}
+ #joy{height:100%;max-width:100%;aspect-ratio:1;justify-self:center;cursor:grab;touch-action:none;border-radius:50%}
+ #joy:active{cursor:grabbing}
+ #joy svg{height:100%;width:100%}
+ .pad{grid-row:4;display:grid;gap:1.3cqh 2.1cqw;grid-template-columns:repeat(3,1fr)}
+ .pad button{font-size:1.05em;font-weight:600;touch-action:none;padding:0;gap:.35em}
+ .pad button:not(.on) svg{color:#b7c9e2}
+ .pad button:first-child{grid-column:2}
+ .pad button:nth-child(2){grid-column:1}
+ .limits{grid-row:6;display:grid;grid-template-rows:repeat(3,1fr);font-size:.92em}
+ .limit{display:grid;align-items:center;grid-template-columns:5.2em 1.75em 1fr 1.75em 2.5em;gap:.45em}
+ .limit label{justify-content:start;color:#d5e1f3}
+ .limit button{width:100%;height:min(90%,1.65em);padding:0;border-radius:7px;font-size:1.14em;color:#c3d9f9}
+ .limit input{appearance:none;width:100%;min-width:0;height:100%;margin:0;background:transparent;cursor:pointer;touch-action:pan-y;accent-color:#629fff}
+ .limit input::-webkit-slider-runnable-track{height:5px;border-radius:4px;background:linear-gradient(to right,#629fff var(--fill),#34445e var(--fill))}
+ .limit input::-webkit-slider-thumb{appearance:none;width:15px;height:15px;margin-top:-5px;border-radius:50%;background:#75aeff;box-shadow:0 0 0 2px #192943}
+ .limit input:active::-webkit-slider-thumb{background:#b7eaff;box-shadow:0 0 0 5px #4287ff40}
+ .limit input::-moz-range-track{height:5px;border-radius:4px;background:#34445e}
+ .limit input::-moz-range-progress{height:5px;background:#629fff}
+ .limit output{text-align:right;font-weight:650;color:#92c3ff}
+ .more svg{color:#a5bbd9}
+ #panic{grid-row:8;position:relative;font-size:1.15em;background:#47212c;border-color:#a44357;color:#ff97a2;font-weight:650;letter-spacing:.07em;touch-action:none}
+ #panic:before{content:"";background:#ff7284;width:.85em;height:.85em;border-radius:3px;margin-right:.3em}
+ kbd{position:absolute;right:4%;font:500 .73em "Microsoft YaHei UI",sans-serif;border:1px solid #803842;background:#542931;padding:.2em .55em;border-radius:6px}
+ .actions{grid-row:10;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;gap:2cqw;border-block:1px solid var(--line)}
+ .actions button{height:66%;padding:0;flex-direction:column;font-size:.9em;gap:.4em}
+ .actions svg{width:1.55em;height:1.55em;color:#b3c6df}
+ .actions button:first-child svg{color:#ffbd48}
+ #sleepbtn svg{color:#b3a7ff}
+ .actions button:nth-child(3) svg{color:#68dfbb}
+ .more{grid-row:11;background:none;border:0;padding:0 2px;text-align:left;justify-content:flex-start;gap:.85em}
+ .more strong,.more small{display:block}
+ .more small{font-size:.83em;margin-top:.2em}
+ .more svg:last-child{margin-left:auto;width:1em}
+ dialog{padding:22px;color:var(--fg);width:min(360px,94vw);max-height:92dvh;overflow:auto}
+ dialog::backdrop{background:#03071394}
+ dialog .row button{height:34px;width:34px;font-size:22px}
+ .tgs{display:grid;gap:8px;margin:18px 0}
+ #resetLimits{width:100%;padding:10px;margin-bottom:14px}
+ #saveWarning{color:#ffce73;font-size:14px;margin-bottom:10px}
+ .tg{justify-content:space-between;padding:12px 16px}
+ .tg:after{content:"未读取";color:var(--mut)}
+ .tg[aria-pressed=false]:after{content:"已关闭"}
+ .tg.on:after{content:"已开启";color:white}
+ #notice{position:fixed;left:50%;transform:translateX(-50%);bottom:12%;background:#422332;color:#ffdce1;padding:12px 20px;border-radius:10px;z-index:2;pointer-events:none}
+ #notice:empty{display:none}
+ #recstatus{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12% + 52px);background:#162a3e;border:1px solid #3c6a8f;color:#d8f2ff;padding:8px 16px;border-radius:10px;z-index:2;pointer-events:none;font-size:14px}
+ #recstatus:empty{display:none}
+ @media(max-width:1080px){
+  .brand{display:none}
+  header .sep{margin:0 .2em}
+ }
+ @media(max-width:860px) and (min-width:781px){
+  main{grid-template-columns:minmax(0,1fr) 284px}
+  .viewer{grid-template-rows:1fr auto}
+  .tools{min-height:50px}
+ }
+ @media(max-width:780px){
+  .app{height:auto;grid-template-rows:auto auto}
+  header{flex-wrap:wrap;padding:10px 0}
+  header h1{font-size:20px}
+  main{grid-template-columns:100%}
+  .viewer{grid-template-rows:auto auto}
+  #stage{aspect-ratio:16/9;width:100%}
+  .tools{min-height:50px}
+  .viewer:is(:fullscreen,.expanded){grid-template-rows:1fr auto}
+  .viewer:is(:fullscreen,.expanded) #stage{aspect-ratio:auto;height:100%}
+  aside{height:620px}
+  .controls{max-width:440px;margin:auto;padding:0 18px;font-size:16px}
+  .pad,.actions{column-gap:8px}
+ }
+ @media(max-width:670px){
+  .identity,.connection{width:100%;justify-content:space-between}
+  .identity .sep,.connection .sep{display:none}
+  #connbtn{height:34px;margin-left:auto}
+ }
+ @media(max-width:540px){
+  :root{--edge:8px}
+  aside{height:560px}
+  .controls{padding:0 12px;font-size:14px}
+ }
+ @media(max-width:390px){
+  header h1{font-size:17px;margin-right:0;gap:5px}
+  header h1 svg{width:30px}
+  .identity,#batt{font-size:13px;gap:5px}
+  #batt svg{width:23px}
+  #dot:before{margin-right:5px}
+ }
+ @container (max-width: 345px){
+  .tools label span{display:none}
+  #qgrp{flex-basis:80%}
+ }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <defs>
+    <linearGradient id="logo" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#eff8ff"/><stop offset="1" stop-color="#8ca9c6"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".25" y1="0" x2=".6" y2="1">
+      <stop stop-color="#354761"/><stop offset=".46" stop-color="#26354b"/><stop offset="1" stop-color="#101725"/>
+    </linearGradient>
+    <radialGradient id="well">
+      <stop stop-color="#334c78"/><stop offset=".44" stop-color="#233655"/><stop offset="1" stop-color="#0d1421"/>
+    </radialGradient>
+    <radialGradient id="knob" cx=".36" cy=".17" r=".86">
+      <stop stop-color="#71adff"/><stop offset=".5" stop-color="#4a91ff"/><stop offset="1" stop-color="#2665eb"/>
+    </radialGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#030819" stop-opacity=".8"/><stop offset=".57" stop-color="#030819" stop-opacity=".64"/><stop offset="1" stop-color="#030819" stop-opacity="0"/>
+    </radialGradient>
+    <g id="eyeBot">
+      <path fill="#617f9e" d="M5 22 Q4 36 12 34 L17 32 H23 L29 34 Q36 35 35 22Z"/>
+      <path d="M1 19 Q2 2 20 2 Q38 2 39 19 Q39 32 20 32 Q1 32 1 19Z" fill="url(#logo)"/>
+      <path fill="#0b2134" d="M4 19 Q5 9 20 9 Q35 9 36 19 Q36 28 20 28 Q4 28 4 19Z"/>
+      <ellipse cx="12.5" cy="18" rx="2.1" ry="3.65" fill="#68efee"/><ellipse cx="27.5" cy="18" rx="2.1" ry="3.65" fill="#68efee"/>
+      <path d="M17.4 21Q20 23.8 22.6 21" fill="none" stroke="#84e6ff" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="20" cy="6.3" r="2.05" fill="#0f2130"/><circle cx="20.6" cy="5.8" r=".7" fill="#4c8bff"/>
+    </g>
+    <g id="power" class="icon"><path d="M12 2v10M6.6 5.1a9 9 0 1 0 10.8 0"/></g>
+    <g id="refresh" class="icon"><path d="M20.5 10a8.5 8.5 0 0 0-14.6-4L3 9m0 0V3.5M3 9h5.5M3.5 14a8.5 8.5 0 0 0 14.6 4l2.9-3m0 0v5.5M21 15h-5.5"/></g>
+    <g id="expand" class="icon"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></g>
+    <g id="sun" class="icon"><circle cx="12" cy="12" r="4.6"/><path d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.55 4.55l1.8 1.8M17.65 17.65l1.8 1.8m-14.9 0 1.8-1.8m11.3-11.3 1.8-1.8"/></g>
+    <g id="moon" class="icon"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/><path d="M17 3v5m-2.5-2.5h5"/></g>
+    <g id="dock" class="icon"><path d="m2 11 9-8a1.6 1.6 0 0 1 2 0l9 8M4.3 9.9v9A2 2 0 0 0 6.4 21h11.2a2 2 0 0 0 2.1-2.1v-9"/><path d="m13 9-3.5 5h5l-3 4"/></g>
+    <g id="cancelDock" class="icon"><circle cx="12" cy="12" r="9.5"/><rect x="8.25" y="8.25" width="7.5" height="7.5" rx="1.4"/></g>
+    <g id="settings" class="icon"><path d="M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="9.4" cy="6" r="2.2"/><circle cx="15.4" cy="12" r="2.2"/><circle cx="8.4" cy="18" r="2.2"/></g>
+    <g id="joyArrow"><path d="m-7 3.5 7-7 7 7" stroke="#afc5e6" stroke-width="2.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <linearGradient id="aqua" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7affed"/><stop offset="1" stop-color="#32afff"/>
+    </linearGradient>
+    <linearGradient id="rails" gradientUnits="userSpaceOnUse" x1="0" y1="524" x2="0" y2="733">
+      <stop stop-color="#a8fbff" stop-opacity=".16"/><stop offset=".33" stop-color="#83faff" stop-opacity=".84"/><stop offset=".8" stop-color="#4de5ff"/><stop offset="1" stop-color="#4de5ff" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="laneFill" gradientUnits="userSpaceOnUse" x1="0" y1="526" x2="0" y2="734">
+      <stop stop-color="#62e5ff" stop-opacity="0"/><stop offset=".66" stop-color="#31d6ff" stop-opacity=".105"/><stop offset="1" stop-color="#31d6ff" stop-opacity="0"/>
+    </linearGradient>
+    <g id="keyArrow" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.35" stroke="currentColor" fill="none">
+      <path d="M0 9V-8M-7.5-1 0-8.5 7.5-1"/>
+    </g>
+    <g id="aim" fill="none" stroke="currentColor" stroke-linecap="round">
+      <circle r="4.1"/><path d="M-23 0H-11m22 0h12M0-19v9M0 10v9"/>
+    </g>
+    <g id="lane-icon" class="icon"><path d="M8 4 3 20M16 4l5 16M12 4v3m0 4v3m0 4v2"/></g>
+    <g id="dualWave" fill="none" stroke="url(#aqua)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 13h5l4-9 6 18 6-18 4 9h5"/>
+    </g>
+    </defs>
+</svg>
+<div class="app">
+ <header class="row">
+  <div class="identity inline">
+   <h1 class="inline"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#eyeBot"/></svg> EBO-531</h1>
+   <span id="dot">连接中</span><i class="sep"></i>
+   <span id="batt" class="inline">
+    <svg viewBox="0 0 30 16" aria-hidden="true">
+     <rect x="1" y="1" width="25" height="14" rx="3.5" stroke="#9cabc2" stroke-width="1.5" fill="none"/>
+     <path d="M29 6.5v3" stroke="#9cabc2" stroke-width="2.2" stroke-linecap="round"/>
+     <rect id="charge" x="4" y="4" width="0" height="8" rx="1.5" fill="#61dca2"/>
+    </svg><span id="level">—</span>
+   </span>
+  </div>
+  <div class="brand inline" title="可通过方向键或摇杆连续操控"><svg viewBox="-2 0 34 26" aria-hidden="true"><use href="#dualWave"/></svg><strong>Skydive</strong>全双工驾驶</div>
+  <div class="connection inline">
+   <span class="inline" id="session" hidden>
+    <label title="打开后即使关闭窗口也会保持连接. 交给手机前请断开连接.">保持连接<input type="checkbox" id="hold" role="switch"></label>
+    <i class="sep"></i>
+   </span>
+   <button id="connbtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#power"/></svg><span>断开连接</span></button>
+  </div>
+ </header>
+ <main>
+  <section class="viewer" aria-label="实时视频">
+   <div id="stage">
+    <video id="vid" autoplay muted playsinline disablepictureinpicture></video>
+    <div class="overlay sleep"><img src="sleep.svg" alt="机器人休眠中"></div>
+    <div class="overlay povr">已断开连接<small>手机可以接管 EBO. 点击连接恢复直播.</small></div>
+    <svg class="guides" viewBox="20 66 1184 670" preserveAspectRatio="none" aria-hidden="true">
+     <use href="#aim" x="612" y="401" color="#263e55" stroke-width="3.5"/>
+     <use href="#aim" x="612" y="401" color="#f4fbff" stroke-width="1.9"/>
+     <path id="lane" fill="url(#laneFill)"/>
+     <path id="edges" fill="none" stroke="url(#rails)" stroke-width="2.6" stroke-linecap="round"/>
+     <path id="arrows" fill="none" stroke="#a8fbff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="glass stream">
+     <span class="chip s-slp" id="state">连接中</span><span id="playback"></span><span id="rechealth" hidden></span>
+    </div>
+    <div class="glass command" aria-label="当前指令">
+     <div class="row">当前指令<svg id="heading" viewBox="-12 -12 24 24"><use href="#keyArrow"/></svg></div>
+     <div class="axis" id="throttle"><span>前进</span><i></i><output>0%</output></div>
+     <div class="axis" id="steer"><span>转向</span><i></i><output>0%</output></div>
+    </div>
+   </div>
+   <div class="tools" role="toolbar" aria-label="视频与录制工具栏">
+    <button type="button" id="recbtn" disabled>开始录像</button>
+    <button type="button" id="markbtn" aria-keyshortcuts="m" title="记录当前事件时间戳标记 (快捷键 M, 不中断驾驶)" hidden>打标</button>
+    <button type="button" id="discardbtn" aria-pressed="false" title="将本次录像标记为作废 (不停止驾驶)" hidden>作废</button>
+    <i class="sep" role="separator" aria-orientation="vertical"></i>
+    <button type="button" id="retry" disabled aria-label="重连视频"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#refresh"/></svg><span>重连视频</span></button>
+    <i class="sep" role="separator" aria-orientation="vertical"></i>
+    <label title="只反映输入方向, 不预测实际路线"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#lane-icon"/></svg><span>方向参考</span><input type="checkbox" role="switch" id="guide" aria-label="方向参考" checked></label>
+    <span class="quality">画质</span>
+    <div class="segments" id="qgrp" role="group" aria-label="画质">
+     <button type="button" class="qbtn" data-q="480p_low" disabled>480L</button>
+     <button type="button" class="qbtn" data-q="480p" disabled>480P</button>
+     <button type="button" class="qbtn" data-q="1080p" disabled>1080P</button>
+    </div>
+    <i class="sep" role="separator" aria-orientation="vertical"></i>
+    <button type="button" id="full" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#expand"/></svg></button>
+   </div>
+   <div id="notice" role="alert"></div>
+   <p id="recstatus" role="status"></p>
+  </section>
+  <aside aria-label="驾驶控制">
+   <div class="controls">
+    <div class="row intro"><h2>连续驾驶</h2><span>按住移动 · 松开即停</span></div>
+    <div id="joy" title="拖动摇杆连续驾驶, 松开即停" role="group" aria-label="驾驶摇杆">
+     <svg viewBox="-135 -135 270 270" aria-hidden="true">
+      <circle r="127.5" fill="#101826" stroke="#2b3a50"/>
+      <g id="ticks"></g><circle r="110.5" fill="url(#well)" stroke="url(#rim)" stroke-width="2"/>
+      <circle r="76" fill="none" stroke="#3a5274" stroke-opacity=".5"/>
+      <circle r="64" fill="none" stroke="#466596" stroke-opacity=".33" stroke-dasharray="2 5"/>
+      <path d="M-71 0h142M0-71V71" stroke="#44689d" stroke-opacity=".45" stroke-width="1.5"/>
+      <use href="#joyArrow" transform="translate(0 -92)"/>
+      <use href="#joyArrow" transform="rotate(90) translate(0 -92)"/>
+      <use href="#joyArrow" transform="rotate(180) translate(0 -92)"/>
+      <use href="#joyArrow" transform="rotate(270) translate(0 -92)"/>
+
+      <path d="M-72 0H72M0-72V72" fill="none" stroke="#7394c2" stroke-width="1.25" stroke-dasharray="2 5" opacity=".85"/>
+      <g id="bearing" visibility="hidden">
+        <path d="M-16-129A130 130 0 0 1 16-129" stroke="#72e8ff" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <path d="M-4-125 0-133 4-125Z" fill="#80eeff"/>
+        <path id="stem" stroke="#81eeff" stroke-width="4" stroke-linecap="round"/>
+      </g>
+      <circle r="42" fill="none" stroke="#6697dc" stroke-dasharray="4 4"/>
+      <g id="cap" transform="scale(.78)">
+      <ellipse cy="15" rx="80" ry="73" fill="url(#shadow)"/>
+      <circle cy="4.5" r="50.5" fill="#123c99" stroke="#0a1733" stroke-width="2"/>
+      <circle r="50" fill="url(#knob)" stroke="#71adff" stroke-opacity=".76" stroke-width="1.2"/>
+      <circle r="46" stroke="#c8e7ff" stroke-width="1" stroke-opacity=".14" fill="none"/>
+      <g>
+        <circle cx="-9" cy="-9" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="0" cy="-9" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="9" cy="-9" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="-9" cy="0" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="0" cy="0" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="9" cy="0" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="-9" cy="9" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="0" cy="9" r="2" fill="#1244aa" fill-opacity=".68"/>
+        <circle cx="9" cy="9" r="2" fill="#1244aa" fill-opacity=".68"/>
+      </g>
+    </g>
+
+     </svg>
+    </div>
+    <div class="pad" role="group" aria-label="方向键">
+     <button data-dir="fwd" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="-12 -12 24 24"><use href="#keyArrow" transform="rotate(0)"/></svg>前进</button>
+     <button data-dir="left" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="-12 -12 24 24"><use href="#keyArrow" transform="rotate(-90)"/></svg>左转</button>
+     <button data-dir="back" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="-12 -12 24 24"><use href="#keyArrow" transform="rotate(-180)"/></svg>后退</button>
+     <button data-dir="right" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="-12 -12 24 24"><use href="#keyArrow" transform="rotate(-270)"/></svg>右转</button>
+    </div>
+    <div class="limits" role="group" aria-label="驾驶指令上限">
+     <div class="limit">
+      <label for="travel">前进后退</label>
+      <button data-step="-1" aria-label="降低前进后退">−</button>
+      <input id="travel" type="range" min="1" max="80" step="1" value="40">
+      <button data-step="1" aria-label="提高前进后退">+</button>
+      <output for="travel" id="travelValue">40%</output>
+     </div>
+     <div class="limit">
+      <label for="pivot">原地转向</label>
+      <button data-step="-1" aria-label="降低原地转向">−</button>
+      <input id="pivot" type="range" min="1" max="80" step="1" value="15">
+      <button data-step="1" aria-label="提高原地转向">+</button>
+      <output for="pivot" id="pivotValue">15%</output>
+     </div>
+     <div class="limit">
+      <label for="steering">行进中转向</label>
+      <button data-step="-1" aria-label="降低行进中转向">−</button>
+      <input id="steering" type="range" min="1" max="80" step="1" value="10">
+      <button data-step="1" aria-label="提高行进中转向">+</button>
+      <output for="steering" id="steeringValue">10%</output>
+     </div>
+    </div>
+    <button id="panic" aria-label="紧急停止" aria-keyshortcuts="Space">紧急停止 <kbd>空格</kbd></button>
+    <div class="actions">
+     <button data-action="wake" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#sun"/></svg>唤醒</button>
+     <button data-action="sleep" id="sleepbtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#moon"/></svg>休眠</button>
+     <button data-action="dock" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#dock"/></svg>回充</button>
+     <button data-action="undock" aria-label="停止回充" title="通过短暂前移取消回充, 确认前方安全后使用" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cancelDock"/></svg>停止回充</button>
+    </div>
+    <button class="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#settings"/></svg><span><strong>更多功能</strong><small>眼灯 · 夜视 · 避障 · 防跌落 · 巡逻</small></span>
+     <svg viewBox="0 0 16 24" class="icon"><path d="m5 6 6 6-6 6"/></svg>
+    </button>
+   </div>
+  </aside>
+ </main>
+</div>
+<dialog id="features" aria-labelledby="ftitle">
+ <div class="row"><h2 id="ftitle">更多功能</h2><button aria-label="关闭">×</button></div>
+ <div class="tgs">
+  <button class="tg" data-f="eyes" disabled>眼灯</button>
+  <button class="tg" data-f="night" disabled>夜视</button>
+  <button class="tg" data-f="avoid" disabled>避障</button>
+  <button class="tg" data-f="fall" disabled>防跌落</button>
+  <button class="tg" data-f="patrol" disabled>巡逻</button>
+ </div>
+ <button id="resetLimits">恢复默认驾驶设置</button>
+ <p id="saveWarning" role="alert" hidden>无法保存驾驶设置, 本次调整仅在当前窗口有效.</p>
+ <p id="stat"></p>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+const features=$('features'), noticeBox=$('notice'), recstatus=$('recstatus');
+let messageTimer, statusTimer;
+function notice(message){
+ clearTimeout(messageTimer);
+ noticeBox.textContent=message;
+ messageTimer=setTimeout(()=>{noticeBox.textContent='';},4000);
+}
+function statusMsg(message){
+ clearTimeout(statusTimer);
+ recstatus.textContent=message;
+ statusTimer=setTimeout(()=>{recstatus.textContent='';},2800);
+}
+async function post(url,data,timeout=8000,keepalive=false){
+ const resp=await fetch(url,{method:'POST',signal:AbortSignal.timeout(timeout),keepalive,
+  headers:data?{'Content-Type':'application/json'}:{},body:JSON.stringify(data)});
+ const body=await resp.json();
+ if(!resp.ok||body.ok===false)throw Error('Request failed');
+ return body;
+}
+
+// ---- WebRTC stream lifecycle (WebRTC on LAN, HLS fallback when remote via the tunnel) ----
+const vid=document.getElementById('vid'), stage=document.getElementById('stage');
+let pc=null, mode=null, request=null, iceTimer=null;
+const retry=document.getElementById('retry');
+let lastViewing=-Infinity;
+const playback=document.getElementById('playback');
+let prevFrames=0, prevCheck=0, stalledSince=0, receivedVideo=false;
+let lastDraw=0, lastGap=0, jitterUntil=0, gapMs=0;
+const maxFrameAge=700;
+function frameFresh(){
+ return lastDraw>0&&performance.now()-lastDraw<maxFrameAge&&!vid.paused;
+}
+vid.addEventListener('timeupdate',()=>{
+ if((mode==='hls'||!vid.requestVideoFrameCallback)&&!vid.paused&&vid.readyState>=2)lastDraw=performance.now();
+});
+function resetCadence(){
+ lastDraw=lastGap=jitterUntil=gapMs=0;
+ playback.classList.remove('jitter');
+}
+function watchCadence(p){
+ if(!vid.requestVideoFrameCallback)return;
+ const tick=(now)=>{
+  if(pc!==p)return;
+  if(document.hidden)resetCadence();
+  else if(vid.paused)halt();
+  else{
+   if((!lastDraw||!stage.classList.contains('playing'))&&vid.videoWidth){
+    receivedVideo=true;
+    stage.classList.add('playing');
+    playback.textContent=vid.videoWidth+' × '+vid.videoHeight;
+   }
+   const gap=now-lastDraw;
+   if(lastDraw&&gap>=350){
+    if(lastGap&&now-lastGap<7000){
+     gapMs=Math.round(gap);
+     jitterUntil=now+7000;
+    }
+    lastGap=now;
+   }
+   lastDraw=now;
+  }
+  vid.requestVideoFrameCallback(tick);
+ };
+ vid.requestVideoFrameCallback(tick);
+}
+function checkPlayback(active) {
+ const now=performance.now();
+ const stats=vid.getVideoPlaybackQuality?.();
+ const frames=stats ? stats.totalVideoFrames-stats.droppedVideoFrames : 0;
+ const live=active&&vid.readyState>=2&&vid.videoWidth>0&&frameFresh();
+ stage.classList.toggle('playing',live);
+ playback.classList.toggle('jitter',live&&now<jitterUntil);
+ if(live){
+  stage.style.setProperty('--ratio',vid.videoWidth/vid.videoHeight);
+  receivedVideo=true;
+  const fps=prevCheck&&stats&&now-prevCheck>=500?Math.round(1000*(frames-prevFrames)/(now-prevCheck)):0;
+  playback.textContent=vid.videoWidth+' × '+vid.videoHeight+(fps>0?' · '+fps+' fps':'');
+  if(now<jitterUntil)playback.textContent+=' · 帧间隔 '+gapMs+' ms';
+  stalledSince=0;
+ } else if(active){
+  if(!stalledSince) stalledSince=now;
+  playback.textContent=receivedVideo?'正在恢复…':'';
+  // Give an initial connection time to negotiate, but recover an established
+  // stream promptly. A hidden tab may simply have rendering suspended.
+  if(!document.hidden&&now-stalledSince>=(receivedVideo?3000:12000)){
+   stopStream();
+   return false;
+  }
+ } else {
+  playback.textContent='正在连接视频…';
+  stalledSince=0;
+ }
+ prevFrames=frames;prevCheck=live?now:0;
+ return live;
+}
+// Keep the display watchdog independent of the network status poll.
+// A stalled player is disposable. The robot session and recording stay open.
+function watchPlayback(){
+ if(document.hidden||retry.disabled||!lastDraw||frameFresh())return;
+ if(stage.classList.contains('playing')){
+  allowDrive(false);
+  stage.classList.remove('playing');
+  stateEl.className='chip s-slp';
+  stateEl.textContent='画面停滞';
+  playback.textContent='正在恢复…';
+ }
+ if(performance.now()-lastDraw>=2200)restartVideo();
+}
+async function startStream(){
+ if(pc||mode==='hls'||document.hidden)return;
+ const p=pc=new RTCPeerConnection();
+ const controller=request=new AbortController();
+ p.ontrack=e=>{
+  if(pc!==p)return;
+  vid.srcObject=e.streams[0]||new MediaStream([e.track]);
+  vid.muted=true;vid.play().catch(()=>{});
+  watchCadence(p);
+ };
+ p.oniceconnectionstatechange=()=>{
+  if(pc!==p)return;
+  const s=p.iceConnectionState;
+  if(s==='connected'||s==='completed'){mode='webrtc';clearTimeout(iceTimer);}
+  else if(s==='failed')fallback();
+ };
+ try{
+  const receiver=p.addTransceiver('video',{direction:'recvonly'});
+  // Reuse the WebView2 preview on this Windows host. Some local Chromium
+  // builds advertise HEVC yet stall decoding it after rapid reconnections.
+  const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  if(local&&nativeBridge&&receiver.setCodecPreferences){
+   const codecs=RTCRtpReceiver.getCapabilities('video')?.codecs||[];
+   if(codecs.some(c=>/^video\/H264$/i.test(c.mimeType))&&codecs.some(c=>/^video\/H265$/i.test(c.mimeType))){
+    receiver.setCodecPreferences(codecs.filter(c=>!/^video\/H265$/i.test(c.mimeType)));
+   }
+  }
+  await p.setLocalDescription(await p.createOffer());
+  await new Promise(resolve=>{
+   if(p.iceGatheringState==='complete')return resolve();
+   const t=setTimeout(resolve,1500);
+   p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete'){clearTimeout(t);resolve();}});
+  });
+  if(pc!==p)return;
+  const resp=await fetch('whep',{method:'POST',headers:{'Content-Type':'application/sdp'},body:p.localDescription.sdp,signal:controller.signal});
+  if(!resp.ok)throw new Error('whep '+resp.status);
+  await p.setRemoteDescription({type:'answer',sdp:await resp.text()});
+  if(pc!==p)return;
+  iceTimer=setTimeout(()=>{if(pc===p&&mode!=='webrtc')fallback();},6000);
+ }catch(e){if(pc===p)stopStream();}
+}
+function fallback(){
+ stopStream();
+ if(!vid.canPlayType('application/vnd.apple.mpegurl'))return;
+ mode='hls';vid.src='hls/ebo/index.m3u8';vid.muted=true;
+ vid.play().catch(()=>{});
+}
+function stopStream(){
+ allowDrive(false);
+ stage.classList.remove('playing');
+ resetCadence();
+ const old=pc;pc=null;mode=null;
+ clearTimeout(iceTimer);iceTimer=null;
+ request?.abort();request=null;
+ if(old){old.ontrack=null;old.oniceconnectionstatechange=null;old.close();}
+ vid.srcObject=null;vid.removeAttribute('src');vid.load();
+ prevFrames=0;prevCheck=0;stalledSince=0;receivedVideo=false;
+}
+function restartVideo(){
+ stopStream();checkPlayback(false);retry.disabled=true;
+ stateEl.textContent='连接中';stateEl.className='chip s-slp';
+ startStream();
+}
+retry.addEventListener('click',restartVideo);
+
+// Continuous input. The command readout and guides describe the outgoing vector,
+// never wheel feedback or an obstacle-free path.
+const joy=$('joy'), pad=document.querySelectorAll('[data-dir]'), panic=$('panic');
+const keys={ArrowUp:'fwd',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right'};
+const stopInputs=new Set();
+const held=new Map();
+let stick=null, vector={ly:0,rx:0}, driveTimer=null;
+let inFlight=null, stopping=null, enabled=false;
+const defaultLimits={travel:40,pivot:15,steering:10};
+const limitKey='ebo.driveLimits.v1';
+const desktop='eboDesktopLimits' in window;
+const limits={...defaultLimits};
+function showLimit(name,value){
+ limits[name]=value;
+ $(name).value=String(value);
+ $(name).style.setProperty('--fill',((value-1)/79*100)+'%');
+ $(name+'Value').textContent=value+'%';
+}
+function loadLimits(){
+ // The desktop host seeds the private profile at launch. A page reload
+ // within that same profile should use the latest edits.
+ let saved;
+ try{saved=JSON.parse(window.localStorage.getItem(limitKey));}catch{}
+ saved??=window.eboDesktopLimits;
+ for(const name of Object.keys(limits)){
+  const value=saved?.[name];
+  showLimit(name,Number.isInteger(value)&&value>=1&&value<=80?value:defaultLimits[name]);
+ }
+}
+function saveWarning(failed){
+ $('saveWarning').hidden=!failed;
+ if(failed&&!features.open)notice('未能保存驾驶设置, 本次调整仅在当前窗口有效.');
+}
+function saveLimits(){
+ let saved=false;
+ try{
+  window.localStorage.setItem(limitKey,JSON.stringify(limits));
+  saved=true;
+ }catch{}
+ if(desktop){
+  try{window.chrome.webview.postMessage({driveLimits:{...limits}});}
+  catch{saveWarning(true);}
+ }else saveWarning(!saved);
+}
+if(desktop)window.chrome.webview.addEventListener('message',event=>{
+ if(typeof event.data?.limitsSaved==='boolean')saveWarning(!event.data.limitsSaved);
+});
+loadLimits();
+for(const name of Object.keys(limits)){
+ const slider=$(name);
+ slider.oninput=()=>{
+  showLimit(name,slider.valueAsNumber);
+  updateVector();
+ };
+ slider.onchange=saveLimits;
+}
+for(const b of document.querySelectorAll('[data-step]')){
+ b.onclick=()=>{
+  const slider=b.parentElement.querySelector('input');
+  slider.stepUp(Number(b.dataset.step));
+  slider.oninput();
+  saveLimits();
+ };
+}
+$('resetLimits').onclick=()=>{
+ for(const [name,value] of Object.entries(defaultLimits))showLimit(name,value);
+ saveLimits();
+ features.close();
+};
+function pressed(el,on){
+ el.classList.toggle('on',on);
+ el.setAttribute('aria-pressed',String(on));
+}
+function showAxis(id,label,value){
+ const el=$(id), percent=Math.round(Math.abs(value)*100)+'%';
+ el.firstElementChild.textContent=label;
+ el.lastElementChild.textContent=percent;
+ el.style.setProperty('--value',percent);
+}
+function guides(ly,rx){
+ // Quadratic curves in the same coordinate system as the video overlay.
+ const bend=rx*500;
+ const side=(sign,t)=>[612+bend*t*t+sign*(228-122*t),736-230*t+21*t*t];
+ const curve=sign=>'M'+side(sign,0)+' Q'+[612+sign*167,621]+' '+side(sign,1);
+ $('lane').setAttribute('d',curve(-1)+' L'+side(1,1)+' Q779 621 '+side(1,0)+' Z');
+ let lines=curve(-1)+curve(1);
+ for(const sign of [-1,1]){
+  for(const t of [.22,.5,.76]){
+   lines+=' M'+side(sign,t)+' h'+(-sign*(33-22*t));
+  }
+ }
+ $('edges').setAttribute('d',lines);
+ let arrows='';
+ if(ly||rx){
+  for(const t of [.35,.54,.7]){
+   const [x,y]=side(0,t), w=35-24*t;
+   const a=Math.atan2(2*t*bend,230-42*t)+(ly<0?Math.PI:0);
+   const point=(dx,dy)=>[x+dx*Math.cos(a)-dy*Math.sin(a),y+dx*Math.sin(a)+dy*Math.cos(a)];
+   arrows+=' M'+point(-w,w*.5)+' L'+point(0,-w*.12)+' '+point(w,w*.5);
+  }
+ }
+ $('arrows').setAttribute('d',arrows);
+}
+function displayVector({ly,rx}){
+ const angle=Math.atan2(rx,ly)*180/Math.PI;
+ const magnitude=Math.hypot(ly,rx);
+ const reach=stick?Math.hypot(stick.ly,stick.rx)*78:(magnitude?55:0);
+ const x=stick?stick.rx*78:rx*reach/(magnitude||1);
+ const y=stick?-stick.ly*78:-ly*reach/(magnitude||1);
+ $('cap').setAttribute('transform','translate('+x+' '+y+') scale(.78)');
+ $('stem').setAttribute('d','M0 0V'+(-reach));
+ $('bearing').setAttribute('visibility',reach?'visible':'hidden');
+ $('bearing').setAttribute('transform','rotate('+angle+')');
+ $('heading').style.visibility=reach?'visible':'hidden';
+ $('heading').style.transform='rotate('+angle+'deg)';
+ showAxis('throttle',ly<0?'后退':'前进',ly);
+ showAxis('steer',rx?(rx<0?'左转':'右转'):'转向',rx);
+ const active={fwd:ly>0,back:ly<0,left:rx<0,right:rx>0};
+ for(const b of pad)pressed(b,active[b.dataset.dir]);
+ guides(ly,rx);
+}
+for(let i=0;i<72;i++){
+ const major=i%3===0;
+ const tick=document.createElementNS('http://www.w3.org/2000/svg','path');
+ tick.setAttribute('transform','rotate('+i*5+')');
+ tick.setAttribute('d',major?'M0-121v7':'M0-121v3.5');
+ tick.setAttribute('stroke',major?'#536d93':'#384965');
+ tick.setAttribute('stroke-width',major?'1.8':'1.15');
+ $('ticks').append(tick);
+}
+displayVector(vector);
+function allowDrive(value){
+ enabled=value;
+ if(!value)halt();
+ for(const b of pad)b.disabled=!value;
+ joy.setAttribute('aria-disabled',String(!value));
+}
+function canDrive(){
+ return enabled&&!stopInputs.size&&!document.hidden&&!features.open&&frameFresh();
+}
+function sendStop(){
+ return post('stop',undefined,1200,true).catch(()=>notice('未确认停车, 请检查连接.'));
+}
+function brake(force=false){
+ if(!driveTimer&&!force)return;
+ clearInterval(driveTimer);
+ driveTimer=null;
+ vector={ly:0,rx:0};
+ displayVector(vector);
+ // Stop immediately. A drive request already on the wire may arrive later.
+ // Fence a fresh press until the last stop after that request has finished.
+ if(stopping)return;
+ const pending=inFlight;
+ const first=sendStop();
+ stopping=(async()=>{
+  if(pending){
+   // A lost reply doesn't rule out a motor command reaching the bridge.
+   await pending.catch(()=>{});
+   await sendStop();
+  }
+  await first;
+  stopping=null;
+  if(driveTimer)pump();
+ })();
+}
+function halt(force=false){
+ held.clear();
+ stick=null;
+ brake(force);
+}
+function pump(){
+ if(!canDrive()){
+  halt();
+  notice('画面暂停, 已请求停车. 恢复后请重新按下.');
+  return;
+ }
+ if(inFlight||stopping)return;
+ const request=post('drive',vector,290);
+ inFlight=request;
+ request.catch(()=>{
+  if(driveTimer){halt();notice('驾驶指令未确认, 已请求停车.');}
+ }).finally(()=>{inFlight=null;});
+}
+function updateVector(){
+ const dirs=new Set(held.values());
+ let ly=Number(dirs.has('fwd'))-Number(dirs.has('back'));
+ let rx=Number(dirs.has('right'))-Number(dirs.has('left'));
+ if(stick)({ly,rx}=stick);
+ if(!ly&&!rx){brake();return;}
+ if(!canDrive()){halt();return;}
+ const turn=ly?limits.steering:limits.pivot;
+ const next={ly:+(ly*limits.travel/100).toFixed(3),rx:+(rx*turn/100).toFixed(3)};
+ if(next.ly===vector.ly&&next.rx===vector.rx)return;
+ vector=next;
+ displayVector(vector);
+ if(!driveTimer){
+  driveTimer=setInterval(pump,66);
+  pump();
+ }
+}
+function positionStick(e){
+ if(stick?.id!==e.pointerId)return;
+ const r=joy.getBoundingClientRect();
+ const dx=e.clientX-r.left-r.width/2, dy=e.clientY-r.top-r.height/2;
+ const d=Math.hypot(dx,dy), radius=r.width*78/270;
+ const scale=d<radius*.07?0:1/Math.max(radius,d);
+ // Ignore slight cross-axis drift when trying to pivot or drive straight.
+ const axis=value=>Math.abs(value*scale)<.07?0:value*scale;
+ stick={id:e.pointerId,rx:axis(dx),ly:axis(-dy)};
+ updateVector();
+}
+function press(e){
+ if(e.button!==0||!canDrive()||stick)return;
+ e.preventDefault();
+ const target=e.currentTarget;
+ try{target.setPointerCapture(e.pointerId);}catch{return;}
+ if(target===joy){
+  held.clear();
+  stick={id:e.pointerId};
+  positionStick(e);
+ }else{
+  held.set(e.pointerId,target.dataset.dir);
+  updateVector();
+ }
+}
+function release(e){
+ if(stick?.id===e.pointerId)stick=null;
+ else if(!held.delete(e.pointerId))return;
+ updateVector();
+}
+for(const target of [joy,...pad]){
+ target.addEventListener('pointerdown',press);
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])target.addEventListener(name,release);
+ target.addEventListener('contextmenu',e=>e.preventDefault());
+}
+joy.addEventListener('pointermove',positionStick);
+document.addEventListener('keydown',e=>{
+ if(e.key===' '){
+  e.preventDefault();
+  stopInputs.add(e.key);
+  if(!e.repeat)halt(true);
+  return;
+ }
+ if((e.key==='m'||e.key==='M')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!features.open&&e.target?.type!=='range'&&curRec){
+  e.preventDefault();
+  markMoment();
+  return;
+ }
+ const dir=keys[e.key];
+ if(!dir||e.ctrlKey||e.metaKey||e.altKey||features.open||e.target?.type==='range')return;
+ e.preventDefault();
+ if(!e.repeat&&!stick&&canDrive()){
+  held.set(e.key,dir);
+  updateVector();
+ }
+});
+document.addEventListener('keyup',e=>{
+ stopInputs.delete(e.key);
+ if(held.delete(e.key))updateVector();
+});
+panic.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ halt(true);
+ try{
+  panic.setPointerCapture(e.pointerId);
+  stopInputs.add(e.pointerId);
+ }catch{}
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture']){
+ panic.addEventListener(name,e=>stopInputs.delete(e.pointerId));
+}
+panic.onclick=e=>{if(!e.detail)halt(true);};
+for(const name of ['blur','pagehide','offline'])window.addEventListener(name,()=>{
+ stopInputs.clear();
+ halt();
+});
+
+// Device actions and media remain independent of driving.
+let curRec=false, curDiscarded=false, recMetaBusy=false, busy=false, curPaused=false, switching=false, qualitySwitching=false, canHold=false, curQuality='', lastQualityDims='';
+const connbtn=$('connbtn'), dot=$('dot'), stateEl=$('state'), statEl=$('stat');
+const hold=$('hold'), recbtn=$('recbtn'), full=$('full');
+const markbtn=$('markbtn'), discardbtn=$('discardbtn'), rechealth=$('rechealth');
+const settings={eyes:'display-enable',night:'video-night_vision',avoid:'control-auto_avoidance',fall:'control-fallarrest',patrol:'security_patrol-enable'};
+const actions=document.querySelectorAll('[data-action],.tg,.qbtn,#recbtn');
+$('guide').onchange=e=>document.querySelector('.guides').style.display=e.target.checked?'':'none';
+const viewer=document.querySelector('.viewer');
+function syncFull(){
+ halt();
+ const expanded=!!document.fullscreenElement||viewer.classList.contains('expanded');
+ full.title=expanded?'退出全屏':'全屏';
+ full.setAttribute('aria-label',full.title);
+ full.setAttribute('aria-pressed',String(expanded));
+ for(const other of document.querySelectorAll('header,aside'))other.inert=expanded;
+}
+full.onclick=async()=>{
+ if(document.fullscreenElement){await document.exitFullscreen();return;}
+ if(viewer.classList.contains('expanded'))viewer.classList.remove('expanded');
+ else{
+  try{await viewer.requestFullscreen();return;}
+  catch{viewer.classList.add('expanded');}
+ }
+ syncFull();
+};
+document.addEventListener('fullscreenchange',syncFull);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&viewer.classList.contains('expanded'))full.click();
+});
+document.querySelector('.more').onclick=()=>{halt();features.showModal();};
+features.querySelector('button').onclick=()=>features.close();
+async function runAction(path,data){
+ if(busy||switching)return;
+ busy=true;
+ for(const el of actions)el.disabled=true;
+ connbtn.disabled=true;
+ try{
+  await post(path,data);
+  if(!nativeBridge){
+   for(const b of document.querySelectorAll('.tg')){
+    if(path.startsWith('action/'+b.dataset.f+'_'))pressed(b,path.endsWith('_on'));
+   }
+  }
+ }
+ catch{
+  if(features.open)features.close();
+  notice('操作未确认, 请检查连接及设备状态.');
+ }finally{busy=false;r();}
+}
+for(const b of document.querySelectorAll('[data-action]')){
+ b.onclick=()=>{
+  const action=b.dataset.action;
+  if((action==='dock'||action==='undock')&&!canDrive()){
+   notice('画面未更新, 请在直播恢复后操作.');
+   return;
+  }
+  halt();
+  if(action==='undock'&&!confirm('停止回充会让 EBO 短暂前移. 确认前方安全并继续?'))return;
+  runAction('action/'+action);
+ };
+}
+for(const b of document.querySelectorAll('.tg')){
+ b.onclick=()=>runAction('action/'+b.dataset.f+(b.classList.contains('on')?'_off':'_on'));
+}
+recbtn.onclick=()=>curRec?runAction('record/stop'):runAction('record/start',{audio:true,finish_after_motion:true});
+async function markMoment(){
+ if(!curRec||recMetaBusy)return;
+ recMetaBusy=true;
+ try{
+  const res=await post('record/marker',{label:'mark',source:'web'});
+  statusMsg('已打标'+(res?.marker_count?' (第 '+res.marker_count+' 处)':''));
+ }catch{
+  notice('打标未确认, 请检查连接.');
+ }finally{recMetaBusy=false;}
+}
+async function toggleDiscard(){
+ if(!curRec||recMetaBusy)return;
+ recMetaBusy=true;
+ const next=!curDiscarded;
+ try{
+  const res=await post('record/discard',{discarded:next,reason:next?'web_discard':''});
+  curDiscarded=typeof res?.recording?.discarded==='boolean'?res.recording.discarded:next;
+  discardbtn.setAttribute('aria-pressed',String(curDiscarded));
+  statusMsg(curDiscarded?'已将本次录像标为作废':'已取消作废标记');
+ }catch{
+  notice('作废状态未确认, 请检查连接.');
+ }finally{recMetaBusy=false;}
+}
+markbtn.onclick=markMoment;
+discardbtn.onclick=toggleDiscard;
+for(const b of document.querySelectorAll('.qbtn')){
+ b.onclick=async()=>{
+  if(curRec||busy||switching||qualitySwitching||b.dataset.q===curQuality)return;
+  halt();
+  qualitySwitching=true;
+  stopStream();
+  checkPlayback(false);
+  stateEl.textContent='切换画质…';
+  stateEl.className='chip s-slp';
+  try{
+   await runAction('quality',{preset:b.dataset.q});
+  }finally{
+   qualitySwitching=false;
+   r();
+  }
+ };
+}
+connbtn.onclick=()=>{
+ if(!curRec)changeConnection(curPaused?(canHold?'manual':'start'):'stop');
+};
+hold.onchange=()=>changeConnection(hold.checked?'hold':'auto');
+async function changeConnection(action){
+ if(switching)return;
+ switching=true;
+ connbtn.disabled=hold.disabled=true;
+ if(action==='stop'){allowDrive(false);await stopping;}
+ try{
+  const resp=await fetch('connection/'+action,{method:'POST',headers:{'X-Keep-Recording':'1'},signal:AbortSignal.timeout(8000)});
+  if(!resp.ok)throw Error();
+ }catch{notice('未能切换连接, 请核对当前状态.');}
+ finally{switching=false;r();}
+}
+function updateControls(d,live){
+ const online=d.connected&&!curPaused, awake=online&&d.awake;
+ curRec=!!d.recording?.active;
+ curDiscarded=!!d.recording?.discarded;
+ $('session').hidden=!canHold||curPaused;
+ hold.disabled=switching;
+ if(!switching)hold.checked=!!d.manual_connection;
+ recbtn.classList.toggle('on',curRec);
+ recbtn.textContent=curRec?'停止录像 '+Math.round(d.recording.elapsed_sec||0)+'s':'开始录像';
+ recbtn.setAttribute('aria-label',curRec?'停止录像':'开始录像');
+ recbtn.title=curRec?'停止并保存本地录像':'仅直播, 未录像';
+ recbtn.hidden=!d.recording;
+ markbtn.hidden=!curRec;
+ discardbtn.hidden=!curRec;
+ markbtn.disabled=switching||!curRec;
+ discardbtn.disabled=switching||!curRec;
+ discardbtn.setAttribute('aria-pressed',String(curDiscarded));
+ if(curRec&&d.recording){
+  const rec=d.recording;
+  const dropped=(rec.robot_dropped_frames||0)+(rec.tutk_dropped_frames||0)+(rec.recorder_dropped_frames||0);
+  const ctrlDrop=rec.control_dropped||0;
+  const parts=['录 '+Math.round(rec.elapsed_sec||0)+'s',(rec.video_frames||0)+' 帧',(rec.control_records||0)+' 指令'];
+  if(rec.marker_count>0)parts.push(rec.marker_count+' 标');
+  if(dropped>0)parts.push('丢 '+dropped+' 帧');
+  if(ctrlDrop>0)parts.push('丢 '+ctrlDrop+' 指令');
+  if(curDiscarded)parts.push('已作废');
+  rechealth.textContent=parts.join(' · ');
+  rechealth.classList.toggle('warn',(dropped>0||ctrlDrop>0)&&!curDiscarded);
+  rechealth.classList.toggle('bad',curDiscarded);
+  rechealth.hidden=false;
+ }else{
+  rechealth.textContent='';
+  rechealth.classList.remove('warn','bad');
+  rechealth.hidden=true;
+ }
+ $('qgrp').hidden=!d.quality;
+ document.querySelector('.quality').hidden=!d.quality;
+ recbtn.disabled=busy||switching||(!curRec&&!awake);
+ const quality=d.quality?.known?d.quality.preset:'';
+ curQuality=quality;
+ for(const b of document.querySelectorAll('.qbtn')){
+  pressed(b,b.dataset.q===quality);
+  b.disabled=busy||switching||qualitySwitching||curRec||!online;
+ }
+ for(const b of document.querySelectorAll('[data-action]')){
+  const action=b.dataset.action;
+  b.disabled=busy||switching||!online||(action==='sleep'&&curRec)||
+      ((action==='dock'||action==='undock')&&!live);
+ }
+ for(const b of document.querySelectorAll('.tg')){
+  const value=d.params?.[settings[b.dataset.f]]?.value;
+  b.disabled=busy||switching||!online||(value==null&&nativeBridge);
+  if(value!=null)pressed(b,Number(value)>.5);
+  else if(nativeBridge){b.classList.remove('on');b.removeAttribute('aria-pressed');}
+ }
+ statEl.textContent='已收 '+(d.frames_received??'—')+' 帧 · '+(d.codec||'—')+
+     (d.voltage_v>0?' · '+Number(d.voltage_v).toFixed(2)+' V':'')+(curRec?' · 录像中':' · 未录像');
+ connbtn.disabled=busy||switching||curRec;
+ connbtn.querySelector('span').textContent=curPaused?(canHold?'手动连接':'重新连接'):'断开连接';
+ connbtn.classList.toggle('on',curPaused);
+ connbtn.title=curRec?'录像中, 请先停止录像':'';
+}
+
+// ---- Status poll: drives stream start/stop, sleep overlay, status chips, connection toggle ----
+let polling=false,nativeBridge=false,refreshPending=false;
+async function r(){
+ if(polling){refreshPending=true;return;}
+ polling=true;
+ try{
+ const resp=await fetch('info',{signal:AbortSignal.timeout(4500)});
+ if(!resp.ok)throw Error();
+ const d=await resp.json();
+ nativeBridge=d.backend==='windows-native';
+ canHold=typeof d.manual_connection==='boolean';
+ curPaused=!!d.paused;
+ const active=!d.paused&&d.connected&&d.awake;
+ const live=checkPlayback(active);
+ retry.disabled=!active;
+ if(live&&!d.manual_connection&&!document.hidden&&d.idle_release_sec>0&&performance.now()-lastViewing>Math.min(25000,d.idle_release_sec*400)){
+  lastViewing=performance.now();
+  fetch('viewing',{method:'POST'}).catch(()=>{});
+ }
+ const jitter=live&&performance.now()<jitterUntil;
+ const label=curPaused?'已断开':!d.connected?'离线':!d.awake?'休眠中':'已连接';
+ dot.textContent=label;
+ dot.style.color=curPaused?'#9aa0aa':!d.connected?'#ff838d':!d.awake?'#ffce73':'';
+ const level=Number(d.battery);
+ $('level').textContent=(d.charge>0?'充电中 ':'')+(level>=0?level+'%':'—');
+ $('charge').setAttribute('width',19*Math.max(0,Math.min(100,level||0))/100);
+ $('charge').setAttribute('fill',level<=20?'#ff8189':'#61dca2');
+ const qDims=d.quality?.known&&d.quality.width&&d.quality.height?d.quality.width+'x'+d.quality.height:'';
+ const dimsChanged=!!(lastQualityDims&&qDims&&qDims!==lastQualityDims);
+ const playerMismatch=!!(live&&d.quality?.known&&d.quality.width&&vid.videoWidth&&vid.videoWidth!==d.quality.width);
+ if(qDims)lastQualityDims=qDims;
+ stateEl.textContent=!d.connected?'离线':qualitySwitching?'切换画质…':jitter?'画面卡顿':live?'直播中':receivedVideo?'画面停滞':'连接中';
+ stateEl.className='chip '+(live&&!jitter&&!qualitySwitching?'s-live':'s-slp');
+ if(!active)playback.textContent='';
+ stage.classList.toggle('paused',curPaused);
+ stage.classList.toggle('sleeping',!curPaused&&d.connected&&!d.awake);
+ if(qualitySwitching){
+  if(pc||mode)stopStream();
+ }else if(active){
+  if((dimsChanged||playerMismatch)&&(pc||mode))restartVideo();
+  else startStream();
+ }else if(pc||mode)stopStream();
+ allowDrive(live&&!switching&&!qualitySwitching);
+ updateControls(d,live);
+ }catch{
+  allowDrive(false);
+  checkPlayback(false);
+  stage.classList.remove('sleeping','paused');
+  playback.textContent='遥控服务重连中…';
+  dot.style.color='#ff838d';
+  dot.textContent=stateEl.textContent='离线';
+  stateEl.className='chip s-off';
+  retry.disabled=hold.disabled=connbtn.disabled=markbtn.disabled=discardbtn.disabled=true;
+  rechealth.hidden=true;
+  for(const b of actions)b.disabled=true;
+ }finally{
+  polling=false;
+  if(refreshPending){refreshPending=false;r();}
+ }
+}
+document.addEventListener('visibilitychange',()=>{
+ resetCadence();
+ if(document.hidden)halt();
+ else r();
+});
+setInterval(watchPlayback,200);
+setInterval(r,1500);
+r();
+</script></body></html>

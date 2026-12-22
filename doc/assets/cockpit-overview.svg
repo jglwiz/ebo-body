@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" role="img" aria-label="ebo-body 遥控驾驶舱与采集界面示意图">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1019"/>
+      <stop offset="100%" stop-color="#121b2b"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#182233"/>
+      <stop offset="100%" stop-color="#121926"/>
+    </linearGradient>
+    <linearGradient id="stageGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d1828"/>
+      <stop offset="55%" stop-color="#122338"/>
+      <stop offset="100%" stop-color="#0b1523"/>
+    </linearGradient>
+    <linearGradient id="blueBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3a82ff"/>
+      <stop offset="100%" stop-color="#2258cc"/>
+    </linearGradient>
+    <linearGradient id="redBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e54854"/>
+      <stop offset="100%" stop-color="#b42332"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer window frame -->
+  <rect x="0" y="0" width="1120" height="640" rx="18" fill="url(#bgGrad)"/>
+  <rect x="1" y="1" width="1118" height="638" rx="17" fill="none" stroke="#2a3850" stroke-width="2"/>
+
+  <!-- Top Header Bar -->
+  <g font-family="Segoe UI, Microsoft YaHei UI, sans-serif">
+    <!-- Bot Eye Logo + Title -->
+    <rect x="24" y="16" width="38" height="32" rx="9" fill="#0d253a" stroke="#2d5a7b"/>
+    <ellipse cx="36" cy="32" rx="3.2" ry="5.2" fill="#68efee"/>
+    <ellipse cx="50" cy="32" rx="3.2" ry="5.2" fill="#68efee"/>
+    <text x="72" y="39" fill="#eef4ff" font-size="20" font-weight="700">EBO-SE</text>
+    <circle cx="166" cy="32" r="5" fill="#62dca7"/>
+    <text x="178" y="37" fill="#c8d6ea" font-size="14">已连接</text>
+
+    <!-- Center Brand Badge -->
+    <text x="560" y="38" text-anchor="middle" fill="#8de6f0" font-size="16" font-weight="600">ebo-body 遥控驾驶舱 (示意图)</text>
+
+    <!-- Right Battery & Session Pill -->
+    <rect x="854" y="18" width="96" height="30" rx="8" fill="#182233" stroke="#2d3c54"/>
+    <text x="902" y="38" text-anchor="middle" fill="#cfe0f5" font-size="13">电量 88%</text>
+    <rect x="960" y="16" width="136" height="34" rx="10" fill="#192538" stroke="#3c5678"/>
+    <text x="1028" y="38" text-anchor="middle" fill="#81eeff" font-size="13" font-weight="600">断开连接 / 释放</text>
+  </g>
+
+  <!-- Main Left Column: Video Stage + Bottom Toolbar -->
+  <g>
+    <rect x="24" y="64" width="760" height="552" rx="16" fill="url(#cardGrad)" stroke="#2b384e" stroke-width="1.5"/>
+
+    <!-- Video Viewport (Synthetic Abstract Corridor View - Zero Real Photos) -->
+    <rect x="34" y="74" width="740" height="474" rx="12" fill="url(#stageGrad)" stroke="#223249"/>
+
+    <!-- Abstract perspective floor & doorway lines -->
+    <g stroke="#294869" stroke-width="1.4" opacity="0.7">
+      <line x1="34" y1="360" x2="290" y2="250"/>
+      <line x1="774" y1="360" x2="518" y2="250"/>
+      <line x1="34" y1="450" x2="320" y2="285"/>
+      <line x1="774" y1="450" x2="488" y2="285"/>
+      <line x1="34" y1="535" x2="355" y2="310"/>
+      <line x1="774" y1="535" x2="453" y2="310"/>
+      <rect x="330" y="155" width="148" height="165" rx="4" fill="#152b45" fill-opacity="0.45" stroke="#3d6c96"/>
+      <line x1="290" y1="250" x2="518" y2="250"/>
+      <line x1="210" y1="320" x2="598" y2="320"/>
+      <line x1="120" y1="405" x2="688" y2="405"/>
+    </g>
+
+    <!-- Synthetic Placeholder Label -->
+    <rect x="278" y="218" width="252" height="44" rx="10" fill="#0b1523" fill-opacity="0.72" stroke="#35587a"/>
+    <text x="404" y="245" text-anchor="middle" fill="#9bc2e6" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14">抽象占位画面 · 1080P / 480P HEVC</text>
+
+    <!-- Driving Direction Reference Guides -->
+    <path d="M 275 544 Q 345 450 382 375" fill="none" stroke="#62dca7" stroke-width="3" stroke-dasharray="8 6" opacity="0.8"/>
+    <path d="M 533 544 Q 463 450 426 375" fill="none" stroke="#62dca7" stroke-width="3" stroke-dasharray="8 6" opacity="0.8"/>
+
+    <!-- Top-Left Live & Recording Health Glass Pill -->
+    <rect x="50" y="90" width="388" height="36" rx="10" fill="#091423" fill-opacity="0.88" stroke="#3b6388"/>
+    <circle cx="68" cy="108" r="5" fill="#62dca7"/>
+    <text x="80" y="113" fill="#eef4ff" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="13" font-weight="600">直播中 · 30 fps</text>
+    <line x1="190" y1="98" x2="190" y2="118" stroke="#39526f"/>
+    <circle cx="206" cy="108" r="4.5" fill="#ff5c64"/>
+    <text x="218" y="113" fill="#89f0c8" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="13" font-weight="600">录制 00:42 · 0 丢帧 · 2 打标</text>
+
+    <!-- Top-Right Current Command HUD -->
+    <rect x="598" y="90" width="160" height="42" rx="10" fill="#091423" fill-opacity="0.88" stroke="#3b6388"/>
+    <text x="612" y="107" fill="#93a9c6" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="11">当前指令 (双摇杆)</text>
+    <text x="612" y="124" fill="#81eeff" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="13" font-weight="600">前进 40% · 直行</text>
+
+    <!-- Bottom Viewer Toolbar -->
+    <g font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="13">
+      <rect x="42" y="560" width="88" height="38" rx="9" fill="url(#blueBtn)"/>
+      <text x="86" y="584" text-anchor="middle" fill="#ffffff" font-weight="600">1080P</text>
+
+      <rect x="140" y="560" width="96" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="188" y="584" text-anchor="middle" fill="#dbe6f7">重连视频</text>
+
+      <rect x="246" y="560" width="102" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="297" y="584" text-anchor="middle" fill="#89f0c8">停止录像</text>
+
+      <rect x="358" y="560" width="86" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="401" y="584" text-anchor="middle" fill="#ffce73">打标 (M)</text>
+
+      <rect x="454" y="560" width="76" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="492" y="584" text-anchor="middle" fill="#c7d5e8">作废</text>
+
+      <rect x="542" y="560" width="102" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="593" y="584" text-anchor="middle" fill="#c7d5e8">保持连接</text>
+
+      <rect x="654" y="560" width="114" height="38" rx="9" fill="#202c3e" stroke="#354660"/>
+      <text x="711" y="584" text-anchor="middle" fill="#c7d5e8">全屏 / 方向参考</text>
+    </g>
+  </g>
+
+  <!-- Main Right Column: Controls Sidebar -->
+  <g font-family="Segoe UI, Microsoft YaHei UI, sans-serif">
+    <rect x="802" y="64" width="294" height="552" rx="16" fill="url(#cardGrad)" stroke="#2b384e" stroke-width="1.5"/>
+
+    <text x="824" y="96" fill="#eef4ff" font-size="16" font-weight="700">连续驾驶</text>
+    <text x="1074" y="96" text-anchor="end" fill="#92a7c4" font-size="12">键盘 / 触控 / 摇杆</text>
+
+    <!-- Virtual Joystick + D-Pad Mock -->
+    <circle cx="949" cy="186" r="68" fill="#101826" stroke="#31445f" stroke-width="2"/>
+    <circle cx="949" cy="186" r="42" fill="none" stroke="#24344c" stroke-dasharray="4 4"/>
+    <circle cx="949" cy="166" r="22" fill="url(#blueBtn)" stroke="#7db1ff" stroke-width="2"/>
+    <text x="949" y="136" text-anchor="middle" fill="#92a7c4" font-size="12">前</text>
+    <text x="949" y="246" text-anchor="middle" fill="#92a7c4" font-size="12">后</text>
+    <text x="894" y="191" text-anchor="middle" fill="#92a7c4" font-size="12">左</text>
+    <text x="1004" y="191" text-anchor="middle" fill="#92a7c4" font-size="12">右</text>
+
+    <!-- Three Independent Speed Sliders -->
+    <g font-size="13">
+      <text x="824" y="286" fill="#cdd9ea">前进后退</text>
+      <text x="1074" y="286" text-anchor="end" fill="#81eeff" font-weight="600">40%</text>
+      <rect x="824" y="294" width="250" height="8" rx="4" fill="#253247"/>
+      <rect x="824" y="294" width="125" height="8" rx="4" fill="#3a82ff"/>
+      <circle cx="949" cy="298" r="7" fill="#eef4ff"/>
+
+      <text x="824" y="330" fill="#cdd9ea">原地转向</text>
+      <text x="1074" y="330" text-anchor="end" fill="#81eeff" font-weight="600">15%</text>
+      <rect x="824" y="338" width="250" height="8" rx="4" fill="#253247"/>
+      <rect x="824" y="338" width="48" height="8" rx="4" fill="#3a82ff"/>
+      <circle cx="872" cy="342" r="7" fill="#eef4ff"/>
+
+      <text x="824" y="374" fill="#cdd9ea">行进中转向</text>
+      <text x="1074" y="374" text-anchor="end" fill="#81eeff" font-weight="600">10%</text>
+      <rect x="824" y="382" width="250" height="8" rx="4" fill="#253247"/>
+      <rect x="824" y="382" width="32" height="8" rx="4" fill="#3a82ff"/>
+      <circle cx="856" cy="386" r="7" fill="#eef4ff"/>
+    </g>
+
+    <!-- Emergency Stop Button -->
+    <rect x="824" y="412" width="250" height="46" rx="12" fill="url(#redBtn)"/>
+    <text x="949" y="441" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="700">紧急停止 (Space)</text>
+
+    <!-- Device Quick Actions Grid -->
+    <g font-size="13">
+      <rect x="824" y="474" width="120" height="38" rx="10" fill="#202c3e" stroke="#354660"/>
+      <text x="884" y="498" text-anchor="middle" fill="#eef4ff">唤醒</text>
+
+      <rect x="954" y="474" width="120" height="38" rx="10" fill="#202c3e" stroke="#354660"/>
+      <text x="1014" y="498" text-anchor="middle" fill="#eef4ff">休眠</text>
+
+      <rect x="824" y="522" width="120" height="38" rx="10" fill="#202c3e" stroke="#354660"/>
+      <text x="884" y="546" text-anchor="middle" fill="#62dca7">自动回充</text>
+
+      <rect x="954" y="522" width="120" height="38" rx="10" fill="#202c3e" stroke="#354660"/>
+      <text x="1014" y="546" text-anchor="middle" fill="#ffce73">停止回充</text>
+    </g>
+
+    <!-- More Settings -->
+    <rect x="824" y="570" width="250" height="34" rx="10" fill="#182334" stroke="#31415a"/>
+    <text x="949" y="592" text-anchor="middle" fill="#b7c8e0" font-size="13">更多功能 (夜视 / 眼灯 / 避障 / 速度档)</text>
+  </g>
+</svg>

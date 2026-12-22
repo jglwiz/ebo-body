@@ -1,0 +1,54 @@
+# Large APK archives (kept locally in apk/ and hosted via GitHub Release)
+/apk/*.apk
+
+# External reference repos and temporary worktrees
+/repo/
+
+# Task plans, prototypes, and temporary evidence
+/task/
+
+# Local private credentials and runtime configuration (keep *.example* templates)
+/config/*
+!/config/*.example*
+*.local.json
+*.local.yaml
+*.local.yml
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+mediamtx.yml
+
+# Local proprietary vendor binaries (TUTK SDK, Android bionic, ioctl9930.bin),
+# DEX dumps, Frida capture logs, and test snapshots
+/local/
+/.agents/
+ebo.config.json
+
+# Real-world photos, screenshots, and raw audio/video captures (defense-in-depth)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.gif
+*.heic
+*.tif
+*.tiff
+*.mp4
+*.mkv
+*.avi
+*.h264
+*.h265
+*.wav
+*.pcm
+
+# Runtime binaries, Python caches, logs, and OS files
+mediamtx
+*.exe
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
