@@ -23,20 +23,24 @@ const (
 	avProtoVer   uint16 = 0x000d
 	cmdDiscoReq  uint16 = 0x0601
 	cmdDiscoRes  uint16 = 0x0602
-	cmdP2PReq    uint16 = 0x0401
-	cmdP2PRes    uint16 = 0x0402
-	cmdP2POk     uint16 = 0x0404
-	cmdClose     uint16 = 0x0405
-	cmdDataTX    uint16 = 0x0407
-	cmdDataRX    uint16 = 0x0408
-	cmdKeepReq   uint16 = 0x0427
-	cmdKeepRes   uint16 = 0x0428
-	rdtMagic     uint32 = 0xf1c2975a
-	rdtTypeHello byte   = 0x01
-	rdtTypeData  byte   = 0x02
-	rdtTypeClose byte   = 0x03
-	rdtTypeHAck  byte   = 0x41
-	rdtTypeDAck  byte   = 0x46
+	cmdP2PReq      uint16 = 0x0401
+	cmdP2PRes      uint16 = 0x0402
+	cmdP2POk       uint16 = 0x0404
+	cmdDataTX      uint16 = 0x0407
+	cmdDataRX      uint16 = 0x0408
+	cmdClientClose uint16 = 0x0417
+	cmdDeviceClose uint16 = 0x0418
+	cmdKeepReq     uint16 = 0x0427
+	cmdKeepRes     uint16 = 0x0428
+	rdtMagic       uint32 = 0xf1c2975a
+	rdtTypeHello   byte   = 0x01
+	rdtTypeData    byte   = 0x02
+	rdtTypeClose   byte   = 0x03
+	rdtTypeCtrlAck byte   = 0x04
+	rdtTypeAbort   byte   = 0x20
+	rdtTypeHAck    byte   = 0x41
+	rdtTypeDAck    byte   = 0x46
+	rdtTypeExit    byte   = 0x70
 
 	CodecH264 byte = 0x4e
 	CodecH265 byte = 0x50
@@ -1012,6 +1016,18 @@ type session struct {
 	videoAsm     *frameAsm
 	gotKeyFrame  bool
 
+	avStarted     atomic.Bool
+	avStopped     atomic.Bool
+	readerStarted atomic.Bool
+	remoteClosed  atomic.Bool
+	stalled       atomic.Bool
+
+	kaStopCh      chan struct{}
+	kaStopOnce    sync.Once
+	kaWG          sync.WaitGroup
+	rdtAbortAckCh chan struct{}
+	rdtAbortOnce  sync.Once
+
 	stopCh   chan struct{}
 	doneCh   chan struct{}
 	stopOnce sync.Once
@@ -1025,21 +1041,23 @@ func (c *Client) connectSession(ctx context.Context) (*session, error) {
 	}
 
 	s := &session{
-		parent:       c,
-		sid:          GenSessionID(),
-		rxPktStart:   0xffff,
-		rxPktEnd:     0xffff,
-		rxCmdSeq:     0xffff,
-		lastRxAt:     time.Now(),
-		rdtRxAcked:   make(map[uint32]bool),
-		rdtTxAckMap:  make(map[uint32]chan struct{}),
-		avLoginCh:    make(chan struct{}, 4),
-		ioAckCh:      make(chan uint16, 32),
-		qualityGetCh: make(chan QualityInfo, 8),
-		qualitySetCh: make(chan QualityInfo, 8),
-		reorder:      NewReorderBuffer[mediaPacket](8),
-		stopCh:       make(chan struct{}),
-		doneCh:       make(chan struct{}),
+		parent:        c,
+		sid:           GenSessionID(),
+		rxPktStart:    0xffff,
+		rxPktEnd:      0xffff,
+		rxCmdSeq:      0xffff,
+		lastRxAt:      time.Now(),
+		rdtRxAcked:    make(map[uint32]bool),
+		rdtTxAckMap:   make(map[uint32]chan struct{}),
+		avLoginCh:     make(chan struct{}, 4),
+		ioAckCh:       make(chan uint16, 32),
+		qualityGetCh:  make(chan QualityInfo, 8),
+		qualitySetCh:  make(chan QualityInfo, 8),
+		reorder:       NewReorderBuffer[mediaPacket](8),
+		kaStopCh:      make(chan struct{}),
+		rdtAbortAckCh: make(chan struct{}),
+		stopCh:        make(chan struct{}),
+		doneCh:        make(chan struct{}),
 	}
 
 	// 1. Smart discovery:
@@ -1238,6 +1256,7 @@ func (c *Client) connectSession(ctx context.Context) (*session, error) {
 	_ = s.conn.SetReadDeadline(time.Time{})
 
 	// Start reader loop before AV login
+	s.readerStarted.Store(true)
 	go s.readerLoop()
 
 	// 3. Plaintext token AV login (0x0000 + 0x2000 -> 0x2100)
@@ -1284,6 +1303,8 @@ func (c *Client) connectSession(ctx context.Context) (*session, error) {
 	log.Printf("[tutk] connected LAN %s -> %s (plaintext token AV + RDT)", logLocal, s.addr.String())
 
 	// Start keepalive & stall-watchdog loop
+	s.avStarted.Store(true)
+	s.kaWG.Add(1)
 	go s.keepaliveLoop()
 
 	// Initiate RDT hello on ch=1
@@ -1298,15 +1319,21 @@ func (c *Client) connectSession(ctx context.Context) (*session, error) {
 	_ = s.sendIOCtrlReliable(0x9936, z8)
 	_ = s.sendIOCtrlReliable(0x300, z8)
 
-	// Video startup watchdog: re-send 0x1ff if no video arrives within 800ms
+	// Video startup watchdog: re-send 0x1ff if no video arrives yet (e.g. rapid <500ms reconnect
+	// while the robot SoC is still finishing encoder teardown from the prior session's 0x02ff).
 	go func() {
 		startFrames := c.Status().FramesReceived
-		select {
-		case <-time.After(800 * time.Millisecond):
-		case <-s.stopCh:
-			return
-		}
-		if c.Status().FramesReceived == startFrames {
+		for _, delay := range []time.Duration{800 * time.Millisecond, 1000 * time.Millisecond, 1200 * time.Millisecond} {
+			select {
+			case <-time.After(delay):
+			case <-s.kaStopCh:
+				return
+			case <-s.stopCh:
+				return
+			}
+			if s.avStopped.Load() || c.Status().FramesReceived > startFrames {
+				return
+			}
 			_ = s.sendIOCtrlReliable(0x1ff, z8)
 		}
 	}()
@@ -1428,6 +1455,10 @@ func (s *session) msgAVAck() []byte {
 }
 
 func (s *session) sendIOCtrlReliable(ctrlType uint32, ctrlData []byte) error {
+	return s.sendIOCtrlBounded(ctrlType, ctrlData, 5, 250*time.Millisecond)
+}
+
+func (s *session) sendIOCtrlBounded(ctrlType uint32, ctrlData []byte, maxAttempts int, perAttemptTimeout time.Duration) error {
 	s.mu.Lock()
 	cmdSeq := s.cmdSeq
 	s.cmdSeq++
@@ -1443,7 +1474,7 @@ func (s *session) sendIOCtrlReliable(ctrlType uint32, ctrlData []byte) error {
 	}
 drained:
 
-	for attempt := 0; attempt < 5; attempt++ {
+	for attempt := 0; attempt < maxAttempts; attempt++ {
 		s.mu.Lock()
 		avSeq := s.avSeq
 		s.avSeq++
@@ -1464,7 +1495,7 @@ drained:
 		if err := s.sendRaw(s.wrapData(0, b)); err != nil {
 			return err
 		}
-		timer := time.NewTimer(250 * time.Millisecond)
+		timer := time.NewTimer(perAttemptTimeout)
 		for {
 			select {
 			case acked := <-s.ioAckCh:
@@ -1548,31 +1579,88 @@ func (s *session) sendRDTDataReliableInfo(payload []byte) (uint32, int, error) {
 	return seq, 3, fmt.Errorf("RDT TX seq=%d ack timeout", seq)
 }
 
+func (s *session) msgClientClose() []byte {
+	b := make([]byte, 24)
+	b[0], b[1], b[2], b[3] = 0x04, 0x02, iotcVerTx, 0x0a
+	binary.LittleEndian.PutUint16(b[4:], 8)
+	binary.LittleEndian.PutUint16(b[8:], cmdClientClose)
+	binary.LittleEndian.PutUint16(b[10:], 0x0021)
+	copy(b[16:24], s.sid[:8])
+	return b
+}
+
+func (s *session) stopKeepalive() {
+	if s.kaStopCh != nil {
+		s.kaStopOnce.Do(func() {
+			close(s.kaStopCh)
+		})
+	}
+	s.kaWG.Wait()
+}
+
 func (s *session) closeGraceful() {
 	s.stopOnce.Do(func() {
-		// Deliberately do NOT send 0x2ff (STOP_VIDEO) as it stalls immediate reconnect.
+		// 1. Stop periodic keepalives & stream-kick tickers first so nothing races with teardown.
+		s.stopKeepalive()
+
+		peerLive := s.conn != nil && s.addr != nil && !s.remoteClosed.Load() && !s.stalled.Load()
+
+		// 2. Stop active AV streams (0x02ff STOP_VIDEO + 0x0301 STOP_AUDIO) before closing IOTC,
+		//    matching official ROLA 2.2.1 teardown so the robot's video sender never wedges on fast reconnect.
+		if peerLive && s.avStarted.Load() {
+			z8 := make([]byte, 8)
+			_ = s.sendIOCtrlBounded(0x02ff, z8, 2, 150*time.Millisecond)
+			_ = s.sendIOCtrlBounded(0x0301, z8, 2, 150*time.Millisecond)
+		}
+
+		// 3. Silence local ch=0 ACK/sync replies (equivalent to avClientStop + avClientExit).
+		s.avStopped.Store(true)
+
+		// 4. Official RDT bidirectional teardown (RDT_Create_Exit + RDT_Abort: 0x70, 0x04, 0x20, 0x04).
 		s.mu.Lock()
 		dstID := s.remoteRdtID
 		s.mu.Unlock()
-		if dstID != 0 {
-			_ = s.sendRaw(s.wrapData(1, s.buildRDT(rdtTypeClose, 0, 0x00, dstID, nil)))
+		if peerLive && dstID != 0 {
+			for i, rt := range []byte{rdtTypeExit, rdtTypeCtrlAck, rdtTypeAbort, rdtTypeCtrlAck} {
+				if i > 0 {
+					time.Sleep(1 * time.Millisecond)
+				}
+				_ = s.sendRaw(s.wrapData(1, s.buildRDT(rt, 0, 0x00, dstID, nil)))
+			}
+			if s.rdtAbortAckCh != nil {
+				select {
+				case <-s.rdtAbortAckCh:
+				case <-time.After(180 * time.Millisecond):
+				}
+			}
 		}
-		b := make([]byte, 24)
-		b[0], b[1], b[2], b[3] = 0x04, 0x02, iotcVerTx, 0x0a
-		binary.LittleEndian.PutUint16(b[4:], 8)
-		binary.LittleEndian.PutUint16(b[8:], cmdClose)
-		binary.LittleEndian.PutUint16(b[10:], 0x0021)
-		copy(b[16:24], s.sid[:8])
-		_ = s.sendRaw(b)
-		_ = s.sendRaw(b)
-		close(s.stopCh)
+
+		// 5. Official IOTC_Session_Close: 3x 0x0417 outer packets, then close UDP socket.
+		if s.conn != nil && s.addr != nil && !s.remoteClosed.Load() {
+			pktClose := s.msgClientClose()
+			for i := 0; i < 3; i++ {
+				if i > 0 {
+					time.Sleep(2 * time.Millisecond)
+				}
+				_ = s.sendRaw(pktClose)
+			}
+			time.Sleep(3 * time.Millisecond)
+		}
+
+		if s.stopCh != nil {
+			close(s.stopCh)
+		}
 		if s.conn != nil {
 			_ = s.conn.Close()
+		}
+		if s.readerStarted.Load() && s.doneCh != nil {
+			<-s.doneCh
 		}
 	})
 }
 
 func (s *session) keepaliveLoop() {
+	defer s.kaWG.Done()
 	ackTick := time.NewTicker(45 * time.Millisecond)
 	kaTick := time.NewTicker(2 * time.Second)
 	rdtTick := time.NewTicker(1500 * time.Millisecond)
@@ -1589,16 +1677,26 @@ func (s *session) keepaliveLoop() {
 	z8 := make([]byte, 8)
 	for {
 		select {
+		case <-s.kaStopCh:
+			return
 		case <-s.stopCh:
 			return
 		case <-ackTick.C:
-			_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+			if !s.avStopped.Load() {
+				_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+			}
 		case <-kaTick.C:
 			_ = s.sendRaw(s.msgKeepalive())
 		case <-rdtTick.C:
 			_ = s.sendRaw(s.wrapData(1, s.buildRDT(rdtTypeHello, 0, 0x00, 0x01, nil)))
 		case <-avKaTick.C:
-			go func() { _ = s.sendIOCtrlReliable(0x1ff, z8) }()
+			if !s.avStopped.Load() {
+				go func() {
+					if !s.avStopped.Load() {
+						_ = s.sendIOCtrlReliable(0x1ff, z8)
+					}
+				}()
+			}
 		case <-statTick.C:
 			st := s.parent.Status()
 			log.Printf("[tutk] stats: frames=%d audio=%d rxPkts=%d gaps=%d ooo=%d wraps=%d batt=%d%% chg=%d",
@@ -1609,7 +1707,8 @@ func (s *session) keepaliveLoop() {
 			s.mu.Unlock()
 			if idle > 15*time.Second {
 				log.Printf("[tutk] session stalled (%v without RX), resetting", idle.Round(time.Second))
-				s.closeGraceful()
+				s.stalled.Store(true)
+				go s.closeGraceful()
 				return
 			}
 		}
@@ -1649,9 +1748,11 @@ func (s *session) readerLoop() {
 		cmd := binary.LittleEndian.Uint16(dec[8:])
 		switch cmd {
 		case cmdKeepRes:
-		case cmdClose:
-			log.Printf("[tutk] received remote close from robot")
-			s.closeGraceful()
+		case cmdDeviceClose:
+			log.Printf("[tutk] received remote close (0x0418) from robot")
+			s.remoteClosed.Store(true)
+			s.avStopped.Store(true)
+			go s.closeGraceful()
 			return
 		case cmdDataRX:
 			if len(dec) <= 28 {
@@ -1680,7 +1781,7 @@ func (s *session) handleCh0(inner []byte, rxAt time.Time) {
 		default:
 		}
 	case 0x080a:
-		if len(inner) >= 10 {
+		if !s.avStopped.Load() && len(inner) >= 10 {
 			resp := make([]byte, 20)
 			binary.LittleEndian.PutUint16(resp[0:], 0x000b)
 			binary.LittleEndian.PutUint16(resp[2:], avProtoVer)
@@ -1741,7 +1842,9 @@ func (s *session) handleAVPacket(inner []byte, rxAt time.Time) {
 				}
 				s.handleIOCtrlResp(inner[dataStart:end])
 			}
-			_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+			if !s.avStopped.Load() {
+				_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+			}
 		}
 		return
 	}
@@ -1777,7 +1880,7 @@ func (s *session) handleAVPacket(inner []byte, rxAt time.Time) {
 	// can exceed the robot's TUTK send window. Acknowledge progress every 8
 	// fragments so the sender never stalls waiting for the periodic ACK timer.
 	// The final fragment still uses the usual whole-frame ACK below.
-	if (chType == 0x05 || chType == 0x07) && subFlags&1 == 0 && pktIdxOrInfo < pktTotal && (pktIdxOrInfo+1)%8 == 0 {
+	if (chType == 0x05 || chType == 0x07) && subFlags&1 == 0 && pktIdxOrInfo < pktTotal && (pktIdxOrInfo+1)%8 == 0 && !s.avStopped.Load() {
 		_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
 	}
 	ordered := s.reorder.Push(pktSeq, mp)
@@ -1946,7 +2049,9 @@ func (s *session) processOrderedMedia(mp mediaPacket) {
 				})
 			}
 		}
-		_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+		if !s.avStopped.Load() {
+			_ = s.sendRaw(s.wrapData(0, s.msgAVAck()))
+		}
 	}
 }
 
@@ -1968,7 +2073,13 @@ func (s *session) handleCh1RDT(inner []byte, rxAt time.Time) {
 		s.syncOnce.Do(func() {
 			go s.initialSync()
 		})
-	case rdtTypeHAck:
+	case rdtTypeHAck, rdtTypeCtrlAck:
+	case rdtTypeAbort:
+		if s.rdtAbortAckCh != nil {
+			s.rdtAbortOnce.Do(func() {
+				close(s.rdtAbortAckCh)
+			})
+		}
 	case rdtTypeData:
 		s.mu.Lock()
 		dstID := s.remoteRdtID
@@ -2165,7 +2276,12 @@ func (s *session) processMavlinkPayload(payload []byte, rxAt time.Time) {
 func (s *session) initialSync() {
 	select {
 	case <-time.After(300 * time.Millisecond):
+	case <-s.kaStopCh:
+		return
 	case <-s.stopCh:
+		return
+	}
+	if s.avStopped.Load() {
 		return
 	}
 	// Query current video quality (0x9908)
@@ -2173,6 +2289,8 @@ func (s *session) initialSync() {
 	// Sync all known readable EBO SE device parameters so UI/API reflect true hardware state
 	for _, k := range mavlink.KnownParamKeys {
 		select {
+		case <-s.kaStopCh:
+			return
 		case <-s.stopCh:
 			return
 		default:

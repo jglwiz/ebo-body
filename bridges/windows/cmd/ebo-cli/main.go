@@ -452,6 +452,47 @@ func analyzeJPEG(raw []byte) (imageQuality, error) {
 	}, nil
 }
 
+func isConfirmedSleeping(inf *bridgeInfo, baseFrames int64) bool {
+	if inf == nil || inf.FramesReceived > baseFrames {
+		return false
+	}
+	if inf.Params == nil {
+		return false
+	}
+	raw, ok := inf.Params["power-sleep"]
+	if !ok {
+		return false
+	}
+	if m, ok := raw.(map[string]any); ok {
+		if v, ok := m["value"].(float64); ok && v >= 0.5 {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *appCtx) waitForFirstKeyframe(inf *bridgeInfo) *bridgeInfo {
+	if inf == nil || inf.Awake {
+		return inf
+	}
+	baseFrames := inf.FramesReceived
+	tWait := time.Now()
+	deadline := tWait.Add(6500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		time.Sleep(250 * time.Millisecond)
+		if i2, _, e2 := a.getInfo(2 * time.Second); e2 == nil && i2 != nil {
+			inf = i2
+			if inf.Awake {
+				break
+			}
+			if time.Since(tWait) >= 1800*time.Millisecond && isConfirmedSleeping(inf, baseFrames) {
+				break
+			}
+		}
+	}
+	return inf
+}
+
 func (a *appCtx) captureSnapshot(outPath string, fresh, autoWake bool) (map[string]any, error) {
 	if outPath == "" {
 		return nil, errors.New("output path is required")
@@ -460,23 +501,13 @@ func (a *appCtx) captureSnapshot(outPath string, fresh, autoWake bool) (map[stri
 		return nil, fmt.Errorf("output path must be absolute, got %q", outPath)
 	}
 
-	// Wait briefly if session just connected and first video frame is still arriving
+	// Wait for first IDR keyframe after connect/reconnect (1080p static GOP can span ~4.4s,
+	// whereas a genuinely sleeping robot reports power-sleep=1 with zero new video frames).
 	inf, _, err := a.getInfo(3 * time.Second)
 	if err != nil {
 		return nil, err
 	}
-	if !inf.Awake {
-		deadline := time.Now().Add(1800 * time.Millisecond)
-		for time.Now().Before(deadline) {
-			time.Sleep(250 * time.Millisecond)
-			if i2, _, e2 := a.getInfo(2 * time.Second); e2 == nil && i2 != nil {
-				inf = i2
-				if inf.Awake {
-					break
-				}
-			}
-		}
-	}
+	inf = a.waitForFirstKeyframe(inf)
 	if !inf.Awake {
 		if !autoWake {
 			return nil, errors.New("robot is sleeping or has no video frames yet; run 'wake' or pass --wake")
@@ -1438,19 +1469,8 @@ func main() {
 			if err != nil {
 				fail(err.Error(), map[string]any{"auto_started": started, "info": inf})
 			}
-			// Wait briefly for first live video frame right after fresh startup/reconnect
-			if !inf.Awake {
-				deadline := time.Now().Add(2500 * time.Millisecond)
-				for time.Now().Before(deadline) {
-					time.Sleep(250 * time.Millisecond)
-					if i2, _, e2 := app.getInfo(2 * time.Second); e2 == nil && i2 != nil {
-						inf = i2
-						if inf.Awake {
-							break
-						}
-					}
-				}
-			}
+			// Wait for first IDR keyframe right after fresh startup/reconnect (up to 5.2s for 1080p GOP)
+			inf = app.waitForFirstKeyframe(inf)
 			sc, raw, err := app.doHTTP(http.MethodPost, "/record/start", map[string]any{
 				"episode_dir":      epDir,
 				"tag":              strings.TrimSpace(*tag),

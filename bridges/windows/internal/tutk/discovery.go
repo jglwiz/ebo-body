@@ -255,13 +255,45 @@ type discoFound struct {
 	ifaceName string
 }
 
+// matchingLocalBindIP returns a local physical LAN interface IPv4 address when all
+// unicast targets belong to that interface's subnet (bypassing TUN/proxy default routes
+// such as Clash Meta 198.18.0.1 on Windows), or net.IPv4zero when routing across subnets
+// (e.g. WSL2 NAT virtual subnet probing the host LAN).
+func matchingLocalBindIP(targets []net.IP) net.IP {
+	if len(targets) == 0 {
+		return net.IPv4zero
+	}
+	cands := discoverLANInterfaces("")
+	for _, c := range cands {
+		if c.ipNet == nil || c.localIP == nil {
+			continue
+		}
+		allInNet := true
+		for _, t := range targets {
+			t4 := t.To4()
+			if t4 == nil || !c.ipNet.Contains(t4) {
+				allInNet = false
+				break
+			}
+		}
+		if allInNet {
+			return c.localIP
+		}
+	}
+	return net.IPv4zero
+}
+
 // unicastProbeTargets sends discovery packets to one or more specific IPv4 hosts (port 32761)
 // using a single UDP socket and returns the first valid 0x0602 response.
 func unicastProbeTargets(ctx context.Context, pkt1 []byte, targets []net.IP, label string, pace time.Duration, timeout time.Duration) (discoFound, bool) {
 	if len(targets) == 0 {
 		return discoFound{}, false
 	}
-	u, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+	bindIP := matchingLocalBindIP(targets)
+	u, err := net.ListenUDP("udp4", &net.UDPAddr{IP: bindIP, Port: 0})
+	if err != nil && !bindIP.Equal(net.IPv4zero) {
+		u, err = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+	}
 	if err != nil {
 		return discoFound{}, false
 	}

@@ -325,3 +325,211 @@ func TestControlAutoInterceptAndUnthrottledTelemetry(t *testing.T) {
 		t.Fatalf("expected 2 unthrottled battery telemetry records, got %d (%+v)", len(tels), tels)
 	}
 }
+
+func TestCloseGracefulOfficialFullWireSequence(t *testing.T) {
+	robotConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer robotConn.Close()
+	robotAddr := robotConn.LocalAddr().(*net.UDPAddr)
+
+	cliConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cliConn.Close()
+
+	sid := []byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+	cl := NewClient(Credentials{}, Callbacks{})
+	s := &session{
+		parent:        cl,
+		conn:          cliConn,
+		addr:          robotAddr,
+		sid:           sid,
+		rxPktStart:    0xffff,
+		rxPktEnd:      0xffff,
+		rxCmdSeq:      0xffff,
+		lastRxAt:      time.Now(),
+		remoteRdtID:   0x04,
+		rdtRxAcked:    make(map[uint32]bool),
+		rdtTxAckMap:   make(map[uint32]chan struct{}),
+		ioAckCh:       make(chan uint16, 32),
+		reorder:       NewReorderBuffer[mediaPacket](8),
+		kaStopCh:      make(chan struct{}),
+		rdtAbortAckCh: make(chan struct{}),
+		stopCh:        make(chan struct{}),
+		doneCh:        make(chan struct{}),
+	}
+	s.readerStarted.Store(true)
+	s.avStarted.Store(true)
+	go s.readerLoop()
+	s.kaWG.Add(1)
+	go s.keepaliveLoop()
+
+	var events []string
+	mockDone := make(chan struct{})
+	go func() {
+		defer close(mockDone)
+		buf := make([]byte, 2048)
+		closeCount := 0
+		for {
+			_ = robotConn.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
+			n, cAddr, rerr := robotConn.ReadFromUDP(buf)
+			if rerr != nil {
+				return
+			}
+			dec := ReverseTransCodeBlob(buf[:n])
+			if len(dec) < 16 || dec[0] != 0x04 || dec[1] != 0x02 {
+				continue
+			}
+			cmd := binary.LittleEndian.Uint16(dec[8:])
+			if cmd == cmdDataTX && len(dec) > 28 {
+				ch := dec[14]
+				inner := dec[28:]
+				if ch == 0 && len(inner) >= 40 && binary.LittleEndian.Uint16(inner[0:]) == 0x000c && binary.LittleEndian.Uint16(inner[16:]) == 0x7000 {
+					cseq := binary.LittleEndian.Uint16(inner[18:])
+					ioType := binary.LittleEndian.Uint32(inner[36:])
+					events = append(events, hex.EncodeToString([]byte{byte(ioType >> 8), byte(ioType)}))
+					// Reply with 0x0009 ACK for cmdSeq
+					ack := make([]byte, 28+24)
+					ack[0], ack[1], ack[2], ack[3] = 0x04, 0x02, 0x1d, 0x0a
+					binary.LittleEndian.PutUint16(ack[4:], 12+24)
+					binary.LittleEndian.PutUint16(ack[8:], cmdDataRX)
+					binary.LittleEndian.PutUint16(ack[10:], 0x0012)
+					ack[14] = 0
+					binary.LittleEndian.PutUint32(ack[16:], 0x0c)
+					copy(ack[20:28], sid)
+					binary.LittleEndian.PutUint16(ack[28:], 0x0009)
+					binary.LittleEndian.PutUint16(ack[30:], avProtoVer)
+					binary.LittleEndian.PutUint16(ack[28+12:], cseq)
+					_, _ = robotConn.WriteToUDP(TransCodeBlob(ack), cAddr)
+				} else if ch == 1 && len(inner) >= 20 && binary.LittleEndian.Uint32(inner[0:]) == rdtMagic {
+					rt := inner[4]
+					if rt == rdtTypeExit || rt == rdtTypeCtrlAck || rt == rdtTypeAbort {
+						if inner[17] != 0x04 {
+							t.Errorf("expected RDT dstID=0x04, got 0x%02x", inner[17])
+						}
+						events = append(events, "rdt_"+hex.EncodeToString([]byte{rt}))
+						if rt == rdtTypeAbort {
+							// Reply with robot RDT 0x20 abort
+							rep := make([]byte, 28+20)
+							rep[0], rep[1], rep[2], rep[3] = 0x04, 0x02, 0x1d, 0x0a
+							binary.LittleEndian.PutUint16(rep[4:], 12+20)
+							binary.LittleEndian.PutUint16(rep[8:], cmdDataRX)
+							binary.LittleEndian.PutUint16(rep[10:], 0x0012)
+							rep[14] = 1
+							binary.LittleEndian.PutUint32(rep[16:], 0x0c)
+							copy(rep[20:28], sid)
+							binary.LittleEndian.PutUint32(rep[28:], rdtMagic)
+							rep[32] = rdtTypeAbort
+							rep[33] = 0x05
+							rep[45] = 0x01
+							_, _ = robotConn.WriteToUDP(TransCodeBlob(rep), cAddr)
+						}
+					}
+				}
+			} else if cmd == cmdClientClose {
+				if len(dec) != 24 || dec[3] != 0x0a || binary.LittleEndian.Uint16(dec[10:]) != 0x0021 || !bytes.Equal(dec[16:24], sid) {
+					t.Errorf("malformed 0x0417 close packet: %x", dec)
+				}
+				events = append(events, "iotc_0417")
+				closeCount++
+				if closeCount == 3 {
+					return
+				}
+			} else if cmd == 0x0405 {
+				t.Errorf("unexpected legacy 0x0405 close packet emitted")
+			}
+		}
+	}()
+
+	s.closeGraceful()
+	<-mockDone
+
+	want := []string{
+		"02ff",
+		"0301",
+		"rdt_70",
+		"rdt_04",
+		"rdt_20",
+		"rdt_04",
+		"iotc_0417",
+		"iotc_0417",
+		"iotc_0417",
+	}
+	if len(events) != len(want) {
+		t.Fatalf("teardown sequence mismatch: got %v, want %v", events, want)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("step %d mismatch: got %v, want %v", i, events, want)
+		}
+	}
+}
+
+func TestRemoteDeviceClose0418TerminatesSessionCleanly(t *testing.T) {
+	robotConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer robotConn.Close()
+	robotAddr := robotConn.LocalAddr().(*net.UDPAddr)
+
+	cliConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cliConn.Close()
+	cliAddr := cliConn.LocalAddr().(*net.UDPAddr)
+
+	sid := []byte{0xaa, 0xbb, 0xcc, 0xdd, 0x11, 0x22, 0x33, 0x44}
+	s := &session{
+		parent:        NewClient(Credentials{}, Callbacks{}),
+		conn:          cliConn,
+		addr:          robotAddr,
+		sid:           sid,
+		lastRxAt:      time.Now(),
+		remoteRdtID:   0x03,
+		kaStopCh:      make(chan struct{}),
+		rdtAbortAckCh: make(chan struct{}),
+		stopCh:        make(chan struct{}),
+		doneCh:        make(chan struct{}),
+	}
+	s.readerStarted.Store(true)
+	s.avStarted.Store(true)
+	go s.readerLoop()
+	s.kaWG.Add(1)
+	go s.keepaliveLoop()
+
+	// Robot sends 24-byte 0x0418 device close
+	devClose := make([]byte, 24)
+	devClose[0], devClose[1], devClose[2], devClose[3] = 0x04, 0x02, 0x1d, 0x0a
+	binary.LittleEndian.PutUint16(devClose[4:], 8)
+	binary.LittleEndian.PutUint16(devClose[8:], cmdDeviceClose)
+	binary.LittleEndian.PutUint16(devClose[10:], 0x0012)
+	copy(devClose[16:24], sid)
+	if _, err := robotConn.WriteToUDP(TransCodeBlob(devClose), cliAddr); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-s.doneCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("session readerLoop did not exit on 0x0418 remote close")
+	}
+	if !s.remoteClosed.Load() {
+		t.Fatal("expected remoteClosed flag to be set")
+	}
+	// Ensure keepaliveLoop also stopped cleanly
+	doneKA := make(chan struct{})
+	go func() {
+		s.kaWG.Wait()
+		close(doneKA)
+	}()
+	select {
+	case <-doneKA:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("session keepaliveLoop did not exit after remote close")
+	}
+}
